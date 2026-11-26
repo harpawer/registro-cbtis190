@@ -39,7 +39,6 @@
     .field { margin-bottom: 18px; }
     label { display: block; font-weight: 600; font-size: 0.95rem; margin-bottom: 6px; }
     .badge-opt { font-size: 0.75rem; font-weight: 600; background: #e5e7eb; color: #374151; padding: 2px 8px; border-radius: 99px; margin-left: 6px; }
-    .hint { font-size: 0.82rem; color: var(--muted); margin-top: 4px; display: block; }
     input, select, textarea { width: 100%; padding: 12px 14px; font-size: 1rem; border: 1.5px solid var(--border); border-radius: 10px; background: #fff; }
     .uppercase { text-transform: uppercase; }
     .info-card { background: var(--success-bg); border: 1.5px solid var(--success-border); border-radius: 12px; padding: 14px 16px; margin-bottom: 18px; font-size: 0.92rem; }
@@ -67,14 +66,14 @@
 
     <div id="screenHome">
       <div class="choice-grid">
-        <button class="choice-btn" onclick="abrirPre()">
+        <button type="button" class="choice-btn" onclick="abrirPre()">
           <div class="choice-icon icon-new">📝</div>
           <div>
             <span class="choice-title">Solicitar mi Ficha (Nuevo Ingreso)</span>
             <span class="choice-desc">Registro inicial, secundaria de procedencia, opciones de carrera y cita.</span>
           </div>
         </button>
-        <button class="choice-btn" onclick="abrirReg()">
+        <button type="button" class="choice-btn" onclick="abrirReg()">
           <div class="choice-icon icon-reg">🩺</div>
           <div>
             <span class="choice-title">Inscripción / Reinscripción y Cédula Médica</span>
@@ -104,9 +103,6 @@
       </div>
       <div id="curpWarn" class="warn-card hidden">
         <div id="curpWarnText"></div>
-        <button type="button" class="btn btn-warn" style="margin-top:10px; padding:10px 14px; font-size:0.88rem;" onclick="swapApellidos()">
-          ↔ Intercambiar Primer y Segundo Apellido
-        </button>
       </div>
       <div class="field">
         <label for="preSec">Secundaria de procedencia</label>
@@ -141,8 +137,8 @@
         <select id="preHorario"></select>
       </div>
       <div class="btn-row">
-        <button class="btn btn-secondary" onclick="irInicio()">Regresar</button>
-        <button id="btnEnviarPre" class="btn btn-primary" onclick="enviarPre(false)">Enviar Ficha</button>
+        <button type="button" class="btn btn-secondary" onclick="irInicio()">Regresar</button>
+        <button type="button" id="btnEnviarPre" class="btn btn-primary" onclick="enviarPre(false)">Enviar Ficha</button>
       </div>
     </div>
 
@@ -153,8 +149,8 @@
           <input type="text" id="buscarCurp" class="uppercase" maxlength="18" placeholder="Ej. CARD110930MVZLYNA5">
         </div>
         <div class="btn-row">
-          <button class="btn btn-secondary" onclick="irInicio()">Regresar</button>
-          <button id="btnBuscar" class="btn btn-primary" onclick="buscarExpediente()">Buscar</button>
+          <button type="button" class="btn btn-secondary" onclick="irInicio()">Regresar</button>
+          <button type="button" id="btnBuscar" class="btn btn-primary" onclick="buscarExpediente()">Buscar</button>
         </div>
       </div>
 
@@ -189,8 +185,8 @@
           <input type="text" id="salCond" class="uppercase" value="NINGUNA">
         </div>
         <div class="btn-row">
-          <button class="btn btn-secondary" onclick="irInicio()">Cancelar</button>
-          <button id="btnGuardarCed" class="btn btn-primary" onclick="guardarCedula()">Guardar Cédula</button>
+          <button type="button" class="btn btn-secondary" onclick="irInicio()">Cancelar</button>
+          <button type="button" id="btnGuardarCed" class="btn btn-primary" onclick="guardarCedula()">Guardar Cédula</button>
         </div>
       </div>
     </div>
@@ -200,52 +196,53 @@
       <h2 id="recTitulo" style="color:var(--primary); margin:8px 0;"></h2>
       <div id="recFolio" class="receipt-code"></div>
       <p id="recDetalle" style="color:var(--muted);"></p>
-      <button class="btn btn-primary" style="width:100%;" onclick="irInicio()">Volver al inicio</button>
+      <button type="button" class="btn btn-primary" style="width:100%;" onclick="irInicio()">Volver al inicio</button>
     </div>
   </div>
 </div>
 
 <script>
-  // PEGA AQUÍ LA URL /exec DE TU ENDPOINT DE GOOGLE APPS SCRIPT:
   const API_URL = 'https://script.google.com/macros/s/AKfycbxm0W_lNP1fyDmFTKxpNKuZxxU1z7ucfEnVakoqu9V-P597MuCNiZJwSYlKc4aSBHfR/exec';
-
   let ALUMNO = null;
 
   window.onload = function() {
-    if (!API_URL || API_URL.indexOf('PEGA_AQUI') === 0) {
-      mostrarError('Falta configurar API_URL en el archivo HTML con la URL /exec de Apps Script.');
-      return;
-    }
     fetch(API_URL + '?action=catalogos')
-      .then(r => r.json())
-      .then(data => {
-        if (!data.exito) return;
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        if (!data || !data.exito) {
+          mostrarError((data && data.mensaje) || 'No se pudieron cargar los catálogos.');
+          return;
+        }
         const selSec = document.getElementById('preSec');
         selSec.innerHTML = '<option value="">-- Selecciona --</option>';
-        (data.secundarias || []).forEach(s => {
+        (data.secundarias || []).forEach(function(s) {
           const o = document.createElement('option');
           o.value = s.id;
           o.textContent = s.nombre;
           selSec.appendChild(o);
         });
+
         const selOp1 = document.getElementById('preOp1');
         selOp1.innerHTML = '<option value="">-- Selecciona --</option>';
-        (data.carreras || []).forEach(c => {
+        (data.carreras || []).forEach(function(c) {
           const o = document.createElement('option');
           o.value = c;
           o.textContent = c;
           selOp1.appendChild(o);
         });
+
         const selHor = document.getElementById('preHorario');
         selHor.innerHTML = '';
-        (data.horarios || []).forEach(h => {
+        (data.horarios || []).forEach(function(h) {
           const o = document.createElement('option');
           o.value = h;
           o.textContent = h;
           selHor.appendChild(o);
         });
       })
-      .catch(err => mostrarError('No se pudieron cargar catálogos: ' + err.message));
+      .catch(function(err) {
+        mostrarError('Error al conectar con el servidor: ' + (err && err.message ? err.message : String(err)));
+      });
   };
 
   function mostrarError(msg) {
@@ -254,20 +251,26 @@
     el.style.display = 'block';
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
+
   function limpiarError() {
     document.getElementById('globalError').style.display = 'none';
   }
+
   function irInicio() {
     limpiarError();
-    ['flowPre', 'flowReg', 'screenRec', 'boxCedula'].forEach(id => document.getElementById(id).classList.add('hidden'));
+    ['flowPre', 'flowReg', 'screenRec', 'boxCedula'].forEach(function(id) {
+      document.getElementById(id).classList.add('hidden');
+    });
     document.getElementById('boxBuscar').classList.remove('hidden');
     document.getElementById('screenHome').classList.remove('hidden');
   }
+
   function abrirPre() {
     limpiarError();
     document.getElementById('screenHome').classList.add('hidden');
     document.getElementById('flowPre').classList.remove('hidden');
   }
+
   function abrirReg() {
     limpiarError();
     document.getElementById('screenHome').classList.add('hidden');
@@ -277,6 +280,7 @@
   function sinAcento(s) {
     return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/Ñ/g, 'N').toUpperCase().trim();
   }
+
   function inicialRelevante(txt) {
     const partes = sinAcento(txt).split(/\s+/).filter(Boolean);
     const ign = ['DE', 'DEL', 'LA', 'LAS', 'LOS', 'Y', 'MC', 'MAC', 'VAN', 'VON'];
@@ -285,12 +289,35 @@
     }
     return partes.length ? partes[0].charAt(0) : '';
   }
+
+  function swapApellidos() {
+    const a = document.getElementById('preApPat');
+    const b = document.getElementById('preApMat');
+    const tmp = a.value;
+    a.value = b.value;
+    b.value = tmp;
+    evaluarCurpEnVivo();
+  }
+
+  function intercambiarNombres() {
+    const inpNom = document.getElementById('preNombres');
+    const partes = sinAcento(inpNom.value).split(/\s+/).filter(Boolean);
+    if (partes.length >= 2) {
+      const primero = partes.shift();
+      partes.push(primero);
+      inpNom.value = partes.join(' ');
+      evaluarCurpEnVivo();
+    }
+  }
+
   function evaluarCurpEnVivo() {
     const inp = document.getElementById('preCurp');
     const c = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
     inp.value = c;
     const prev = document.getElementById('curpPreview');
-    if (/^[A-Z]{4}[0-9]{6}[HM][A-Z]{5}[0-9A-Z][0-9]$/.test(c)) {
+    const curpValida = /^[A-Z]{4}[0-9]{6}[HM][A-Z]{5}[0-9A-Z][0-9]$/.test(c);
+
+    if (curpValida) {
       const aa = parseInt(c.substring(4, 6), 10);
       const yyyy = aa <= 30 ? 2000 + aa : 1900 + aa;
       prev.innerHTML = 'Nacimiento detectado: <strong>' + c.substring(8, 10) + '/' + c.substring(6, 8) + '/' + yyyy + '</strong> | Sexo: <strong>' + (c.charAt(10) === 'H' ? 'Hombre' : 'Mujer') + '</strong>';
@@ -304,15 +331,22 @@
     const n = document.getElementById('preNombres').value;
     const warn = document.getElementById('curpWarn');
 
-    if (/^[A-Z]{4}[0-9]{6}[HM][A-Z]{5}[0-9A-Z][0-9]$/.test(c) && p && n) {
+    if (curpValida && p && n) {
       const iPat = inicialRelevante(p);
       const iMat = (!m || sinAcento(m) === 'X') ? 'X' : inicialRelevante(m);
-      const iNomList = sinAcento(n).split(/\s+/).filter(w => w && ['DE', 'DEL', 'LA', 'LAS', 'LOS', 'Y'].indexOf(w) === -1).map(w => w.charAt(0));
+      const iNomList = sinAcento(n)
+        .split(/\s+/)
+        .filter(function(w) { return w && ['DE', 'DEL', 'LA', 'LAS', 'LOS', 'Y', 'MA', 'MA.'].indexOf(w) === -1; })
+        .map(function(w) { return w.charAt(0); });
+
       const okPat = iPat === c.charAt(0);
       const okMat = iMat === c.charAt(2) || (iMat === 'X' && c.charAt(2) === 'X');
       const okNom = iNomList.indexOf(c.charAt(3)) !== -1;
 
-      if (!okPat || !okMat || !okNom) {
+      const mismosApellidosInicial = (iPat && iMat && iMat !== 'X' && iPat === iMat && (!okPat || !okMat));
+      const tieneDosNombres = sinAcento(n).split(/\s+/).filter(Boolean).length >= 2;
+
+      if (!okPat || !okMat || !okNom || mismosApellidosInicial) {
         let msg = 'Revisa tus datos frente a la CURP (' + c + '): ';
         if (!okPat && !okMat && iPat === c.charAt(2) && iMat === c.charAt(0)) {
           msg = 'Parece que invertiste el primer y segundo apellido frente a la CURP (' + c + '). ';
@@ -320,21 +354,21 @@
         if (!okPat) msg += 'Primer apellido "' + iPat + '" vs CURP "' + c.charAt(0) + '". ';
         if (!okMat) msg += 'Segundo apellido "' + iMat + '" vs CURP "' + c.charAt(2) + '". ';
         if (!okNom) msg += 'Nombre "' + iNomList.join('/') + '" vs CURP "' + c.charAt(3) + '".';
-        document.getElementById('curpWarnText').textContent = msg;
+
+        let botonesHtml = '';
+        if (sinAcento(p) && sinAcento(m) && sinAcento(m) !== 'X') {
+          botonesHtml += '<button type="button" class="btn btn-warn" style="margin-top:10px; margin-right:8px; padding:10px 14px; font-size:0.88rem;" onclick="swapApellidos()">↔ Intercambiar Primer y Segundo Apellido</button>';
+        }
+        if (tieneDosNombres && !okNom) {
+          botonesHtml += '<button type="button" class="btn btn-warn" style="margin-top:10px; padding:10px 14px; font-size:0.88rem;" onclick="intercambiarNombres()">↔ Cambiar orden de Nombres</button>';
+        }
+
+        document.getElementById('curpWarnText').innerHTML = '<div>' + msg + '</div>' + botonesHtml;
         warn.classList.remove('hidden');
         return;
       }
     }
     warn.classList.add('hidden');
-  }
-
-  function swapApellidos() {
-    const a = document.getElementById('preApPat');
-    const b = document.getElementById('preApMat');
-    const tmp = a.value;
-    a.value = b.value;
-    b.value = tmp;
-    evaluarCurpEnVivo();
   }
 
   function enviarPre(confirmarAlerta) {
@@ -359,20 +393,17 @@
 
     const btn = document.getElementById('btnEnviarPre');
     btn.disabled = true;
+
     fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action: 'preinscripcion', payload: payload })
     })
-      .then(r => r.json())
-      .then(res => {
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
         btn.disabled = false;
-        if (!res.exito && res.alertaConcordancia) {
-          mostrarError(res.mensaje);
-          return;
-        }
         if (!res.exito) {
-          mostrarError(res.mensaje);
+          mostrarError(res.mensaje || 'No se pudo guardar el registro.');
           return;
         }
         document.getElementById('flowPre').classList.add('hidden');
@@ -381,9 +412,9 @@
         document.getElementById('recFolio').textContent = 'FICHA #' + res.noFicha;
         document.getElementById('recDetalle').textContent = (res.nombreCompleto || '') + (res.fechaCita ? ' — Cita: ' + res.fechaCita + ' (' + res.horarioCita + ')' : '');
       })
-      .catch(err => {
+      .catch(function(err) {
         btn.disabled = false;
-        mostrarError('Error de conexión: ' + err.message);
+        mostrarError('Error de conexión: ' + (err && err.message ? err.message : String(err)));
       });
   }
 
@@ -391,9 +422,10 @@
     limpiarError();
     const curp = document.getElementById('buscarCurp').value.trim().toUpperCase();
     if (!curp) return mostrarError('Escribe una CURP.');
+
     fetch(API_URL + '?action=buscar&curp=' + encodeURIComponent(curp))
-      .then(r => r.json())
-      .then(res => {
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
         if (!res.encontrado) return mostrarError(res.mensaje);
         ALUMNO = res.alumno;
         document.getElementById('boxBuscar').classList.add('hidden');
@@ -402,11 +434,14 @@
         document.getElementById('c1Nom').value = ALUMNO.NOMBRE_TUTOR_1 || '';
         document.getElementById('c1Tel').value = ALUMNO.TEL_TUTOR_1_10D || '';
       })
-      .catch(err => mostrarError('Error al buscar: ' + err.message));
+      .catch(function(err) {
+        mostrarError('Error al buscar: ' + (err && err.message ? err.message : String(err)));
+      });
   }
 
   function guardarCedula() {
     limpiarError();
+    if (!ALUMNO || !ALUMNO.CURP) return mostrarError('Primero busca un expediente por CURP.');
     const cond = document.getElementById('salCond').value.trim().toUpperCase();
     const payload = {
       curp: ALUMNO.CURP,
@@ -429,8 +464,8 @@
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action: 'cedula', payload: payload })
     })
-      .then(r => r.json())
-      .then(res => {
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
         if (!res.exito) return mostrarError(res.mensaje);
         document.getElementById('flowReg').classList.add('hidden');
         document.getElementById('screenRec').classList.remove('hidden');
@@ -438,7 +473,9 @@
         document.getElementById('recFolio').textContent = res.folioSalud;
         document.getElementById('recDetalle').textContent = 'Alumno: ' + res.nombreAlumno;
       })
-      .catch(err => mostrarError('Error al guardar: ' + err.message));
+      .catch(function(err) {
+        mostrarError('Error al guardar: ' + (err && err.message ? err.message : String(err)));
+      });
   }
 </script>
 </body>
