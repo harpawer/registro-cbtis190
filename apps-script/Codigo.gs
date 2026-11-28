@@ -49,6 +49,42 @@ function periodosVigentes_() {
   };
 }
 
+/**
+ * Semestres a los que se reinscribe en el periodo vigente, según el último dígito
+ * de PERIODO_REINSCRIPCION: -2 (febrero–julio) → 2, 4, 6; -1 (agosto–enero) → 3, 5.
+ */
+function semestresReinscripcion_() {
+  const pp = partirPeriodo_(leerConfigGeneral_().PERIODO_REINSCRIPCION);
+  if (pp.semestreDelCiclo === '2') return [2, 4, 6];
+  if (pp.semestreDelCiclo === '1') return [3, 5];
+  return [];
+}
+
+/**
+ * Semestre al que se reinscribe un alumno.
+ * SEMESTRE_ACTUAL puede guardar ya el semestre destino (lo escribe guardarOActualizarAlumno_),
+ * así que si el valor ya está en la lista del periodo se respeta tal cual.
+ * Pendiente (D.25): tomarlo de INSCRIPCIONES_PERIODO.
+ */
+function siguienteSemestre_(semActual) {
+  const n = parseInt(semActual, 10) || 0;
+  const lista = semestresReinscripcion_();
+  if (lista.indexOf(n) >= 0) return n;
+  if (lista.indexOf(n + 1) >= 0) return n + 1;
+  const mayor = lista.filter(s => s > n)[0];
+  return mayor || (n + 1);
+}
+
+/** Busca la carrera en CAT_CARRERAS (sin acentos ni mayúsculas) y regresa su nombre oficial, o '' si no existe. */
+function carreraValida_(carrera) {
+  const k = cyc_norm_(carrera);
+  if (!k) return '';
+  const catalogo = leerCatalogoHoja_(HOJAS_SISTEMA.CARRERAS);
+  if (!catalogo.length) return String(carrera).trim().toUpperCase(); // sin catálogo cargado no se puede validar contra él
+  const fila = catalogo.filter(c => cyc_norm_(c.NOMBRE_CARRERA) === k)[0];
+  return fila ? String(fila.NOMBRE_CARRERA).trim().toUpperCase() : '';
+}
+
 function normalizarTextoCURP(texto) {
   return String(texto || '')
     .trim()
@@ -222,48 +258,36 @@ function evaluarRegularidadReingreso_(registroAlumno, payload) {
   };
 }
 
+/**
+ * Lista de documentos y formatos para la página pública (action=documentos y doPost).
+ * Usa los mismos filtros que el comprobante y el paquete de formatos:
+ *   documentos → cyc_documentosDe_ (CONFIG_DOCUMENTOS, columna CARRERAS con lista exacta)
+ *   formatos   → pf_plantillasDe_  (CONFIG_FORMATOS, por trámite y CARRERAS)
+ * Así el Acuerdo de Enfermería solo aparece en Enfermería General.
+ */
 function construirListaDocumentos_(params) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const hojaDocs = ss.getSheetByName(HOJAS_SISTEMA.CONFIG_DOCS);
-  const hojaFmt = ss.getSheetByName(HOJAS_SISTEMA.CONFIG_FORMATOS);
-
   const tramite = String(params.tramite || '').toUpperCase();
   const carrera = String(params.carrera || '').trim().toUpperCase();
   const tipoProcedencia = String(params.tipoProcedencia || '').toUpperCase();
   const curpEnBD = Boolean(params.curpEnBD);
+  const reins = tramite === 'REINSCRIPCION' || tramite === 'REINGRESO';
 
   const lista = [];
 
-  if (hojaDocs && hojaDocs.getLastRow() >= 2) {
-    const vals = hojaDocs.getDataRange().getValues();
-    const headers = vals[0].map(h => String(h).trim());
-    const idxDoc = headers.indexOf('DOCUMENTO');
-    const idxOrig = headers.indexOf('ORIGINAL');
-    const idxCop = headers.indexOf('COPIAS');
-    const idxEsp = headers.indexOf('ESPECIFICACIONES');
-    const idxCar = headers.indexOf('CARRERAS');
-
-    for (let i = 1; i < vals.length; i++) {
-      const docNombre = String(vals[i][idxDoc] || '').trim();
-      if (!docNombre) continue;
-
-      const carrerasRestringidas = idxCar >= 0 ? String(vals[i][idxCar] || '').trim().toUpperCase() : '';
-      if (carrerasRestringidas && carrera && !carrerasRestringidas.includes(carrera)) {
-        continue;
-      }
-
-      if (tramite !== 'NUEVO_INGRESO' && docNombre.toUpperCase().includes('CERTIFICADO DE SECUNDARIA')) {
-        continue;
-      }
-
-      lista.push({
-        documento: docNombre,
-        original: idxOrig >= 0 ? String(vals[i][idxOrig] || 'No') : 'No',
-        copias: idxCop >= 0 ? String(vals[i][idxCop] || '0') : '0',
-        especificaciones: idxEsp >= 0 ? String(vals[i][idxEsp] || '') : ''
-      });
-    }
-  }
+  cyc_documentosDe_(carrera).forEach(d => {
+    const docNombre = String(d.DOCUMENTO || '').trim();
+    if (!docNombre) return;
+    if (tramite !== 'NUEVO_INGRESO' && docNombre.toUpperCase().includes('CERTIFICADO DE SECUNDARIA')) return;
+    const item = {
+      documento: docNombre,
+      original: String(d.ORIGINAL || 'No'),
+      copias: String(d.COPIAS || '0'),
+      especificaciones: String(d.ESPECIFICACIONES || '')
+    };
+    const enlace = String(d.ENLACE_FORMATO || '').trim();
+    if (enlace) item.enlace = enlace;
+    lista.push(item);
+  });
 
   if (tramite === 'REINGRESO') {
     lista.unshift({
@@ -274,11 +298,7 @@ function construirListaDocumentos_(params) {
     });
   }
 
-  if (
-    (tramite === 'REINSCRIPCION' || tramite === 'REINGRESO') &&
-    !curpEnBD &&
-    (tipoProcedencia === 'ESTATAL' || tipoProcedencia === 'OTRO_SUBSISTEMA')
-  ) {
+  if (reins && !curpEnBD && (tipoProcedencia === 'ESTATAL' || tipoProcedencia === 'OTRO_SUBSISTEMA')) {
     lista.unshift({
       documento: 'Convalidación de estudios',
       original: 'Sí',
@@ -287,34 +307,25 @@ function construirListaDocumentos_(params) {
     });
   }
 
-  if (hojaFmt && hojaFmt.getLastRow() >= 2) {
-    const fVals = hojaFmt.getDataRange().getValues();
-    const fHeaders = fVals[0].map(h => String(h).trim());
-    const idxFmt = fHeaders.indexOf('FORMATO');
-    const idxEnlace = fHeaders.indexOf('ENLACE');
-    const idxTram = fHeaders.indexOf('TRAMITE');
-    const idxAct = fHeaders.indexOf('ACTIVO');
+  const d = { reins: reins, carrera: carrera };
+  const plantillas = pf_plantillasDe_(d);
+  const formatos = plantillas.length
+    ? plantillas.map(r => ({
+      nombre: String(r.FORMATO || '').replace(/^\d+\s*/, '').trim(),
+      enlace: String(r.ENLACE || '').trim()
+    }))
+    : pf_listaFormatos_(d).map(t => ({ nombre: t.replace(/\s*\(.*\)$/, ''), enlace: '' })); // aún no hay plantillas: mismos nombres que el PDF
 
-    for (let i = 1; i < fVals.length; i++) {
-      const activo = idxAct >= 0 ? String(fVals[i][idxAct] || '').trim().toUpperCase() : 'SI';
-      if (activo !== 'SI') continue;
-      const tFmt = idxTram >= 0 ? String(fVals[i][idxTram] || '').trim().toUpperCase() : 'AMBOS';
-      const aplica =
-        tFmt === 'AMBOS' ||
-        (tramite === 'NUEVO_INGRESO' && tFmt.includes('NUEVO')) ||
-        ((tramite === 'REINSCRIPCION' || tramite === 'REINGRESO') && tFmt.includes('REINSCRIP'));
-
-      if (aplica && idxFmt >= 0) {
-        lista.push({
-          documento: String(fVals[i][idxFmt] || '').trim(),
-          original: 'Sí',
-          copias: '1',
-          especificaciones: 'Formato oficial institucional impreso y firmado.',
-          enlace: idxEnlace >= 0 ? String(fVals[i][idxEnlace] || '') : ''
-        });
-      }
-    }
-  }
+  formatos.forEach(f => {
+    if (!f.nombre) return;
+    lista.push({
+      documento: f.nombre,
+      original: 'Sí',
+      copias: '1',
+      especificaciones: 'Formato oficial institucional impreso y firmado.',
+      enlace: f.enlace
+    });
+  });
 
   return lista;
 }
@@ -362,13 +373,24 @@ function doGet(e) {
     }
 
     if (action === 'documentos') {
+      const carrera = carreraValida_(p.carrera);
       const docs = construirListaDocumentos_({
         tramite: p.tramite,
-        carrera: p.carrera,
+        carrera: carrera,
         tipoProcedencia: p.tipoProcedencia,
         curpEnBD: p.curpEnBD === 'true'
       });
-      return responderJSON({ ok: true, documentos: docs, config: periodosVigentes_() });
+      const resp = { ok: true, documentos: docs, config: periodosVigentes_() };
+      if (!carrera) {
+        resp.faltaEspecialidad = true;
+        resp.mensaje = 'Elige tu especialidad para ver la lista completa de documentos.';
+      }
+      return responderJSON(resp);
+    }
+
+    if (action === 'disponibilidad') {
+      // Solo días, horarios y lugares libres; no regresa datos personales.
+      return responderJSON({ ok: true, dias: getDisponibilidad() });
     }
 
     return responderJSON({
@@ -381,83 +403,129 @@ function doGet(e) {
   }
 }
 
+/**
+ * Guarda el expediente. Si el envío trae cita: { fecha: 'AAAA-MM-DD', horario: '09:00 a 10:00 hrs' },
+ * la aparta con cupo. Al final genera el comprobante de ficha en PDF y lo regresa en la respuesta.
+ */
 function doPost(e) {
   const lock = LockService.getScriptLock();
+  let r;
   try {
     lock.waitLock(15000);
-    const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
-    const payload = JSON.parse(raw);
-
-    const curp = String(payload.curp || '').trim().toUpperCase();
-    if (!curp || curp.length !== 18) {
-      return responderJSON({ ok: false, mensaje: 'La CURP debe tener exactamente 18 caracteres.' });
-    }
-
-    const alumnoExistente = buscarAlumnoPorClave_(curp);
-    const tramite = String(payload.tramite || 'NUEVO_INGRESO').toUpperCase();
-
-    if (tramite === 'REINGRESO') {
-      const reg = evaluarRegularidadReingreso_(alumnoExistente.encontrado ? alumnoExistente : null, payload);
-      if (!reg.regular) {
-        return responderJSON({
-          ok: false,
-          remitirControlEscolar: true,
-          mensaje: reg.mensaje
-        });
-      }
-    }
-
-    const validacion = evaluarConcordanciaCURP(
-      curp,
-      payload.apellidoPaterno,
-      payload.apellidoMaterno,
-      payload.nombres
-    );
-
-    const resultadoAlumno = guardarOActualizarAlumno_({
-      ...payload,
-      curp: curp,
-      alertaConcordanciaCurp: validacion.estado
-    });
-
-    const resultadoSalud = guardarOActualizarSalud_({
-      ...payload,
-      curp: curp
-    });
-
-    const documentos = construirListaDocumentos_({
-      tramite: tramite,
-      carrera: payload.carreraAsignada || payload.opcionCarrera1 || '',
-      tipoProcedencia: payload.tipoProcedencia || '',
-      curpEnBD: alumnoExistente.encontrado
-    });
-
-    return responderJSON({
-      ok: true,
-      idAlumno: resultadoAlumno.idAlumno,
-      idSalud: resultadoSalud.idSalud,
-      accion: resultadoAlumno.accion,
-      alertaConcordanciaCurp: validacion.estado,
-      documentos: documentos,
-      comprobante: {
-        folio: resultadoAlumno.idAlumno,
-        curp: curp,
-        nombreOficial: [payload.apellidoPaterno, payload.apellidoMaterno, payload.nombres].filter(Boolean).join(' ').toUpperCase(),
-        tramite: tramite,
-        semestres: Array.isArray(payload.semestresDestino) ? payload.semestresDestino.join(', ') : (payload.semestreDestino || ''),
-        carrera: payload.carreraAsignada || payload.opcionCarrera1 || '',
-        escuelaProcedencia: payload.escuelaProcedencia || '',
-        tipoSangre: payload.tipoSangre || 'DESCONOCIDO',
-        alergias: payload.alergias || 'NINGUNA',
-        fechaRegistro: new Date().toLocaleString('es-MX')
-      },
-      mensaje: `Expediente y datos médicos ${resultadoAlumno.accion === 'ACTUALIZADO' ? 'actualizados' : 'guardados'} (ID: ${resultadoAlumno.idAlumno}).`
-    });
+    r = guardarRegistroConCandado_(e);
   } catch (err) {
     return responderJSON({ ok: false, mensaje: 'No se pudo procesar el registro: ' + err.message });
   } finally {
     lock.releaseLock();
   }
+  if (!r.ok) return responderJSON(r);
+
+  // El comprobante tarda unos segundos (Doc → PDF → correo): se genera ya sin el candado.
+  try {
+    const comp = generarComprobante(r.comprobante.curp);
+    if (comp.ok) {
+      r.comprobante.pdfBase64 = comp.pdfBase64;
+      r.comprobante.nombreArchivo = comp.nombreArchivo;
+      r.comprobante.enviadoA = comp.enviadoA;
+      if (comp.cita) r.comprobante.cita = comp.cita;
+    } else {
+      r.comprobante.error = comp.error || 'No se pudo generar el comprobante en PDF.';
+    }
+  } catch (err) {
+    r.comprobante.error = 'No se pudo generar el comprobante en PDF: ' + err.message;
+  }
+  return responderJSON(r);
+}
+
+/** Parte de doPost que escribe en la hoja. Debe llamarse con el candado del script tomado. */
+function guardarRegistroConCandado_(e) {
+  const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
+  const payload = JSON.parse(raw);
+
+  const curp = String(payload.curp || '').trim().toUpperCase();
+  if (!curp || curp.length !== 18) {
+    return { ok: false, mensaje: 'La CURP debe tener exactamente 18 caracteres.' };
+  }
+
+  const carrera = carreraValida_(payload.carreraAsignada || payload.opcionCarrera1);
+  if (!carrera) {
+    return { ok: false, faltaEspecialidad: true, mensaje: 'Elige una especialidad de la lista. Es obligatoria para continuar.' };
+  }
+
+  const alumnoExistente = buscarAlumnoPorClave_(curp);
+  const tramite = String(payload.tramite || 'NUEVO_INGRESO').toUpperCase();
+
+  if (tramite === 'REINGRESO') {
+    const reg = evaluarRegularidadReingreso_(alumnoExistente.encontrado ? alumnoExistente : null, payload);
+    if (!reg.regular) {
+      return { ok: false, remitirControlEscolar: true, mensaje: reg.mensaje };
+    }
+  }
+
+  const validacion = evaluarConcordanciaCURP(
+    curp,
+    payload.apellidoPaterno,
+    payload.apellidoMaterno,
+    payload.nombres
+  );
+
+  const resultadoAlumno = guardarOActualizarAlumno_({
+    ...payload,
+    curp: curp,
+    carreraAsignada: carrera,
+    alertaConcordanciaCurp: validacion.estado
+  });
+
+  const resultadoSalud = guardarOActualizarSalud_({
+    ...payload,
+    curp: curp
+  });
+
+  let cita = null;
+  let avisoCita = '';
+  if (payload.cita && payload.cita.fecha && payload.cita.horario) {
+    const rc = reservarCitaSinLock_(curp, payload.cita.fecha, payload.cita.horario);
+    if (rc.ok) cita = { id: rc.id, fecha: rc.fecha, horario: rc.horario };
+    else avisoCita = rc.error;
+  }
+
+  const documentos = construirListaDocumentos_({
+    tramite: tramite,
+    carrera: carrera,
+    tipoProcedencia: payload.tipoProcedencia || '',
+    curpEnBD: alumnoExistente.encontrado
+  });
+
+  const noFicha = resultadoAlumno.noFicha;
+  const verbo = resultadoAlumno.accion === 'ACTUALIZADO' ? 'actualizados' : 'guardados';
+  const resp = {
+    ok: true,
+    idAlumno: resultadoAlumno.idAlumno,
+    noFicha: noFicha,
+    idSalud: resultadoSalud.idSalud,
+    accion: resultadoAlumno.accion,
+    alertaConcordanciaCurp: validacion.estado,
+    documentos: documentos,
+    cita: cita,
+    comprobante: {
+      folio: noFicha,
+      curp: curp,
+      nombreOficial: [payload.apellidoPaterno, payload.apellidoMaterno, payload.nombres].filter(Boolean).join(' ').toUpperCase(),
+      tramite: tramite,
+      semestres: Array.isArray(payload.semestresDestino) ? payload.semestresDestino.join(', ') : (payload.semestreDestino || ''),
+      carrera: carrera,
+      escuelaProcedencia: payload.escuelaProcedencia || '',
+      tipoSangre: payload.tipoSangre || 'DESCONOCIDO',
+      alergias: payload.alergias || 'NINGUNA',
+      fechaRegistro: new Date().toLocaleString('es-MX')
+    },
+    mensaje: `Expediente y datos médicos ${verbo}. Número de ficha: ${noFicha}.`
+  };
+  if (avisoCita) {
+    resp.avisoCita = avisoCita;
+    resp.mensaje += ' No se pudo apartar la cita: ' + avisoCita;
+  }
+  return resp;
 }
 
 function buscarAlumnoPorClave_(clave) {
@@ -524,16 +592,31 @@ function guardarOActualizarAlumno_(data) {
   const idxCurp = headers.indexOf('CURP');
   const idxId = headers.indexOf('ID_ALUMNO');
 
+  const idxFicha = headers.indexOf('NO_FICHA');
+  if (idxFicha < 0) throw new Error('Falta la columna NO_FICHA en ALUMNOS_EXPEDIENTE. Agrégala para poder asignar el número de ficha.');
+
   let filaExistente = -1;
   let idAlumno = '';
+  let noFicha = '';
 
   for (let i = 1; i < datos.length; i++) {
     const vCurp = idxCurp >= 0 ? String(datos[i][idxCurp] || '').trim().toUpperCase() : '';
     if (vCurp === data.curp) {
       filaExistente = i + 1;
       idAlumno = idxId >= 0 ? String(datos[i][idxId] || '').trim() : '';
+      noFicha = String(datos[i][idxFicha] || '').trim();
       break;
     }
+  }
+
+  // Número de ficha: único número que ve el aspirante (ID_ALUMNO queda como ID interno).
+  // Consecutivo de 4 dígitos, máximo + 1; se asigna en los tres trámites y no cambia si ya existe.
+  if (!noFicha) {
+    const maximo = datos.slice(1).reduce((mx, fila) => {
+      const n = parseInt(String(fila[idxFicha] || '').replace(/\D/g, ''), 10) || 0;
+      return n > mx ? n : mx;
+    }, 0);
+    noFicha = String(maximo + 1).padStart(4, '0');
   }
 
   if (!idAlumno) {
@@ -542,6 +625,7 @@ function guardarOActualizarAlumno_(data) {
 
   const mapa = {
     'ID_ALUMNO': idAlumno,
+    'NO_FICHA': "'" + noFicha, // con apóstrofo para que Sheets lo guarde como texto y conserve los ceros
     'MATRICULA_NO_CONTROL': String(data.matricula || '').trim().toUpperCase(),
     'CURP': data.curp,
     'ETAPA_PROCESO': data.etapaProceso || 'Preinscrito / Ficha',
@@ -576,12 +660,12 @@ function guardarOActualizarAlumno_(data) {
         hoja.getRange(filaExistente, idx + 1).setValue(mapa[h]);
       }
     });
-    return { idAlumno: idAlumno, accion: 'ACTUALIZADO' };
+    return { idAlumno: idAlumno, noFicha: noFicha, accion: 'ACTUALIZADO' };
   } else {
     mapa['FECHA_REGISTRO'] = ahora;
     const filaNueva = headers.map(h => Object.prototype.hasOwnProperty.call(mapa, h) ? mapa[h] : '');
     hoja.appendRow(filaNueva);
-    return { idAlumno: idAlumno, accion: 'CREADO' };
+    return { idAlumno: idAlumno, noFicha: noFicha, accion: 'CREADO' };
   }
 }
 

@@ -10,6 +10,8 @@ Orden de trabajo sugerido: bloque A → B → C → D.
 5. `descargarComprobante` y `descargarFormatos` buscan solo por CURP o matrícula. Si se exponen a la página pública, aplica el mismo riesgo que en el punto 1. Se debe pedir CURP + número de ficha, o un token.
 
 ## B. Errores que rompen funciones
+_Los puntos 6 a 10 se resolvieron en la rama `fix/bloque-b-integracion-gs`. Ahora también se valida en el servidor que la especialidad sea obligatoria y exista en `CAT_CARRERAS`._
+
 6. **`siguienteSemestre_` no existe** en ningún archivo, por lo que `pf_datos_` falla en reinscripción y `descargarFormatos` no funciona. Debe usar la regla de semestres por periodo del CLAUDE.md.
 7. **Las interfaces no coinciden.** `PaqueteFormatos.gs` usa `P.reins`, `P.nuevo` y `P.cicloNuevo`, pero `periodosVigentes_()` (en Codigo.gs) regresa `{nuevoIngreso:{periodo,ciclo}, reinscripcion:{…}}`. Por eso los formatos salen sin periodo ni ciclo.
 8. **Citas y comprobante no están conectados a la API.** `getDisponibilidad`, `reservarCita` y `generarComprobante` se escribieron para `google.script.run` (llamadas desde una página servida por Apps Script). Con GitHub Pages hay que exponerlos como acciones de `doGet`/`doPost`. El comentario menciona `guardarPreinscripcion`, que ya no existe.

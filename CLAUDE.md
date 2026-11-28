@@ -10,8 +10,8 @@ Responsable: Jefatura de Servicios Escolares (turno vespertino). Todo el texto d
 ## Arquitectura
 - **Frontend** (GitHub Pages, repositorio público): `index.html`, `styles.css`, `app.js`. Sitio estático, sin frameworks ni build.
 - **Backend**: Google Apps Script publicado como aplicación web (`/exec`), que expone una API JSON.
-  - `doGet?action=` → `ping`, `catalogos`, `buscar`, `documentos`
-  - `doPost` → guardar/actualizar expediente. El cuerpo se envía como `text/plain;charset=utf-8` (evita la verificación previa de CORS). No cambiar a `application/json`.
+  - `doGet?action=` → `ping`, `catalogos`, `buscar`, `documentos`, `disponibilidad`
+  - `doPost` → guardar/actualizar expediente, apartar la cita (`cita: {fecha, horario}`) y regresar el comprobante de ficha en PDF. El cuerpo se envía como `text/plain;charset=utf-8` (evita la verificación previa de CORS). No cambiar a `application/json`.
 - **Base de datos**: Google Sheets `BD_SERVICIOS ESCOLARES_2026-2`, con estas pestañas:
   `ALUMNOS_EXPEDIENTE`, `SALUD_EMERGENCIAS`, `CITAS_PREINSCRIPCION`, `CAT_SECUNDARIAS`, `CAT_CARRERAS`,
   `CONFIG_GENERAL`, `CONFIG_DOCUMENTOS`, `CONFIG_FORMATOS`, `INSCRIPCIONES_PERIODO`.

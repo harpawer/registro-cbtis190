@@ -482,7 +482,7 @@ document.getElementById('formExpediente').addEventListener('submit', async (e) =
       ultimoComprobante = res.comprobante || null;
       msg.className = 'status-box ok';
       msg.textContent = res.mensaje || 'Registro guardado correctamente.';
-      actualizarFichaResumen({ folio: res.idAlumno });
+      actualizarFichaResumen({ folio: res.noFicha || res.idAlumno });
       renderizarDocumentosLocales(res.documentos);
       document.getElementById('panelComprobante').scrollIntoView({ behavior: 'smooth' });
     } else {

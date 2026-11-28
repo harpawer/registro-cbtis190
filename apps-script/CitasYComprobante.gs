@@ -2,13 +2,17 @@
  * CBTis No. 190 · Servicios Escolares
  * Citas para entrega de documentos y comprobante de ficha
  *
- * Archivo NUEVO para el proyecto de Apps Script de la hoja «BD_SERVICIOS ESCOLARES_2026-2».
- * No reemplaza nada de tu código: agrega funciones que tu formulario llama.
+ * Parte del proyecto de Apps Script de la hoja «BD_SERVICIOS ESCOLARES_2026-2».
+ * La página pública (GitHub Pages) llega a estas funciones por la API JSON de Codigo.gs:
  *
- *   getDisponibilidad()                      → días y horarios con lugares libres (para el selector del formulario)
- *   reservarCita(curp, fecha, hora)          → aparta la cita con cupo (la usa guardarPreinscripcion)
- *   generarComprobante(curp)                 → comprobante de ficha en PDF (lo usa guardarPreinscripcion)
+ *   getDisponibilidad()                      → días y horarios con lugares libres (doGet?action=disponibilidad)
+ *   reservarCita(curp, fecha, hora)          → aparta la cita con cupo, con candado propio (uso desde el editor)
+ *   reservarCitaSinLock_(curp, fecha, hora)  → igual, sin candado: la usa doPost, que ya tiene el candado tomado
+ *   generarComprobante(curp)                 → comprobante de ficha en PDF (doPost lo regresa al guardar)
  *   configurarHojas()                        → crea las pestañas de configuración (ejecútala una vez)
+ *
+ * descargarComprobante() y descargarFormatos() no se exponen en la API pública: buscan solo por CURP
+ * (ver docs/PENDIENTES.md, punto A.5).
  *
  * La agenda (CONFIG_CITAS), la lista de documentos (CONFIG_DOCUMENTOS) y los datos generales
  * (CONFIG_GENERAL) se editan desde la app de Servicios Escolares › Matrícula y aspirantes en línea,
@@ -79,30 +83,34 @@ function reservarCita(curp, fecha, horario) {
   curp = String(curp || '').toUpperCase().trim(); fecha = cyc_iso_(fecha); horario = String(horario || '').trim();
   if (!curp || !fecha || !horario) return { ok: false, error: 'Falta la CURP, la fecha o el horario.' };
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
-  try {
-    var conf = cyc_tabla_('CONFIG_CITAS').filas.filter(function (r) { return cyc_iso_(r.FECHA) === fecha && String(r.HORARIO).trim() === horario && !/^no$/i.test(String(r.ACTIVO).trim()); })[0];
-    if (!conf) return { ok: false, error: 'Ese horario ya no está disponible. Elige otro.' };
-    var t = cyc_tabla_('CITAS_PREINSCRIPCION'), oc = cyc_ocupados_();
-    // si ya tenía cita activa, se marca como reprogramada y se libera su lugar
-    var previa = t.filas.filter(function (c) { return String(c.CURP).toUpperCase() === curp && CYC.ESTADOS_QUE_OCUPAN.indexOf(String(c.ESTADO_CITA).toLowerCase()) >= 0; });
-    var mismo = previa.filter(function (c) { return cyc_iso_(c.FECHA_CITA) === fecha && String(c.HORARIO_CITA).trim() === horario; })[0];
-    if (mismo) return { ok: true, id: mismo.ID_CITA, fecha: fecha, horario: horario, yaExistia: true };
-    if ((oc[fecha + '|' + horario] || 0) >= (Number(conf.CUPO) || 0)) return { ok: false, error: 'Ese horario se acaba de llenar. Elige otro.' };
-    var cE = t.h.indexOf('ESTADO_CITA') + 1, cM = t.h.indexOf('MOTIVO_REPROGRAMACION') + 1;
-    previa.forEach(function (c) { if (cE) t.sh.getRange(c._fila, cE).setValue('Cancelada'); if (cM) t.sh.getRange(c._fila, cM).setValue('El aspirante eligió otra fecha'); });
-    var alu = cyc_tabla_('ALUMNOS_EXPEDIENTE').filas.filter(function (a) { return String(a.CURP).toUpperCase() === curp; })[0] || {};
-    var n = t.filas.reduce(function (mx, c) { var x = +String(c.ID_CITA || '').replace(/\D/g, ''); return x > mx ? x : mx; }, 0) + 1;
-    var id = 'CIT-' + ('000' + n).slice(-4);
-    var fila = t.h.map(function (k) {
-      return ({ ID_CITA: id, CURP: curp, NO_FICHA: alu.NO_FICHA || '', FECHA_CITA: fecha, HORARIO_CITA: horario, ESTADO_CITA: 'Programada', MOTIVO_REPROGRAMACION: '',
-        FECHA_CREACION: Utilities.formatDate(new Date(), CYC.ZONA, 'dd/MM/yyyy H:mm:ss') })[k] || '';
-    });
-    var r = t.sh.getLastRow() + 1, cF = t.h.indexOf('FECHA_CITA') + 1;
-    if (cF) t.sh.getRange(r, cF).setNumberFormat('@'); // la fecha se guarda como texto AAAA-MM-DD
-    t.sh.getRange(r, 1, 1, fila.length).setValues([fila]);
-    SpreadsheetApp.flush();
-    return { ok: true, id: id, fecha: fecha, horario: horario };
-  } finally { lock.releaseLock(); }
+  try { return reservarCitaSinLock_(curp, fecha, horario); } finally { lock.releaseLock(); }
+}
+/* Aparta la cita. Quien la llame debe tener tomado el candado del script (reservarCita o doPost). */
+function reservarCitaSinLock_(curp, fecha, horario) {
+  curp = String(curp || '').toUpperCase().trim(); fecha = cyc_iso_(fecha); horario = String(horario || '').trim();
+  if (!curp || !fecha || !horario) return { ok: false, error: 'Falta la CURP, la fecha o el horario.' };
+  var conf = cyc_tabla_('CONFIG_CITAS').filas.filter(function (r) { return cyc_iso_(r.FECHA) === fecha && String(r.HORARIO).trim() === horario && !/^no$/i.test(String(r.ACTIVO).trim()); })[0];
+  if (!conf) return { ok: false, error: 'Ese horario ya no está disponible. Elige otro.' };
+  var t = cyc_tabla_('CITAS_PREINSCRIPCION'), oc = cyc_ocupados_();
+  // si ya tenía cita activa, se marca como reprogramada y se libera su lugar
+  var previa = t.filas.filter(function (c) { return String(c.CURP).toUpperCase() === curp && CYC.ESTADOS_QUE_OCUPAN.indexOf(String(c.ESTADO_CITA).toLowerCase()) >= 0; });
+  var mismo = previa.filter(function (c) { return cyc_iso_(c.FECHA_CITA) === fecha && String(c.HORARIO_CITA).trim() === horario; })[0];
+  if (mismo) return { ok: true, id: mismo.ID_CITA, fecha: fecha, horario: horario, yaExistia: true };
+  if ((oc[fecha + '|' + horario] || 0) >= (Number(conf.CUPO) || 0)) return { ok: false, error: 'Ese horario se acaba de llenar. Elige otro.' };
+  var cE = t.h.indexOf('ESTADO_CITA') + 1, cM = t.h.indexOf('MOTIVO_REPROGRAMACION') + 1;
+  previa.forEach(function (c) { if (cE) t.sh.getRange(c._fila, cE).setValue('Cancelada'); if (cM) t.sh.getRange(c._fila, cM).setValue('El aspirante eligió otra fecha'); });
+  var alu = cyc_tabla_('ALUMNOS_EXPEDIENTE').filas.filter(function (a) { return String(a.CURP).toUpperCase() === curp; })[0] || {};
+  var n = t.filas.reduce(function (mx, c) { var x = +String(c.ID_CITA || '').replace(/\D/g, ''); return x > mx ? x : mx; }, 0) + 1;
+  var id = 'CIT-' + ('000' + n).slice(-4);
+  var fila = t.h.map(function (k) {
+    return ({ ID_CITA: id, CURP: curp, NO_FICHA: alu.NO_FICHA ? "'" + alu.NO_FICHA : '', FECHA_CITA: fecha, HORARIO_CITA: horario, ESTADO_CITA: 'Programada', MOTIVO_REPROGRAMACION: '',
+      FECHA_CREACION: Utilities.formatDate(new Date(), CYC.ZONA, 'dd/MM/yyyy H:mm:ss') })[k] || '';
+  });
+  var r = t.sh.getLastRow() + 1, cF = t.h.indexOf('FECHA_CITA') + 1;
+  if (cF) t.sh.getRange(r, cF).setNumberFormat('@'); // la fecha se guarda como texto AAAA-MM-DD
+  t.sh.getRange(r, 1, 1, fila.length).setValues([fila]);
+  SpreadsheetApp.flush();
+  return { ok: true, id: id, fecha: fecha, horario: horario };
 }
 
 /* ============ 3. Comprobante de ficha en PDF ============ */
