@@ -1,0 +1,56 @@
+# CLAUDE.md — Sistema de Preinscripciones · Servicios Escolares CBTis No. 190
+
+## Qué es este proyecto
+Prototipo interno del Departamento de Servicios Escolares del CBTis No. 190 (DGETI, Boca del Río, Veracruz).
+Permite que aspirantes, alumnos y sus tutores capturen expediente escolar y datos médicos/de emergencia,
+y obtengan una ficha imprimible con la lista de documentos y formatos a entregar en ventanilla.
+
+Responsable: Jefatura de Servicios Escolares (turno vespertino). Todo el texto de la interfaz y de los mensajes va en **español de México**, con tono institucional y claro para padres de familia.
+
+## Arquitectura
+- **Frontend** (GitHub Pages, repositorio público): `index.html`, `styles.css`, `app.js`. Sitio estático, sin frameworks ni build.
+- **Backend**: Google Apps Script publicado como aplicación web (`/exec`), que expone una API JSON.
+  - `doGet?action=` → `ping`, `catalogos`, `buscar`, `documentos`
+  - `doPost` → guardar/actualizar expediente. El cuerpo se envía como `text/plain;charset=utf-8` (evita la verificación previa de CORS). No cambiar a `application/json`.
+- **Base de datos**: Google Sheets `BD_SERVICIOS ESCOLARES_2026-2`, con estas pestañas:
+  `ALUMNOS_EXPEDIENTE`, `SALUD_EMERGENCIAS`, `CITAS_PREINSCRIPCION`, `CAT_SECUNDARIAS`, `CAT_CARRERAS`,
+  `CONFIG_GENERAL`, `CONFIG_DOCUMENTOS`, `CONFIG_FORMATOS`, `INSCRIPCIONES_PERIODO`.
+- El código de Apps Script vive en `apps-script/` y se sincroniza con `clasp push`. **Para publicar, actualiza la implementación existente** (Implementar → Administrar implementaciones → Editar → Nueva versión) y no crees una nueva, porque eso cambia la URL `/exec`.
+- Las columnas se localizan **por nombre de encabezado**, nunca por posición. No renombres encabezados de la hoja sin actualizar el código.
+
+## Reglas de privacidad (obligatorias, LGPDPPSO)
+Los datos son de menores de edad e incluyen datos sensibles de salud.
+1. El repositorio es público: **nunca** subas datos reales, exportaciones de la hoja, CURP de prueba reales, tokens ni credenciales. Para pruebas usa CURP ficticias.
+2. Ningún endpoint público devuelve datos de salud ni la fila completa de un alumno. La precarga solo regresa campos mínimos de identificación.
+3. Un registro existente no se sobrescribe desde el formulario público sin verificación. Los cambios quedan como "pendientes de revisión".
+4. El consentimiento se guarda tal como lo envió el formulario (casilla marcada, fecha y hora, versión del aviso de privacidad). Nunca se rellena con "SÍ" fijo.
+5. Las vistas internas (Control Escolar, Orientación Educativa, Servicios Escolares) **no** se publican en GitHub Pages. Requieren cuenta institucional de Google (Apps Script con acceso restringido o la app de Servicios Escolares). Servicios Escolares, como jefatura, tiene acceso a toda la información.
+
+## Reglas de negocio
+- **Periodos**: formato `AAAA-AAAA-N`, por ejemplo `2026-2027-2`, siempre con guion y nunca con diagonal. Se leen de `CONFIG_GENERAL` (`PERIODO_NUEVO_INGRESO`, `PERIODO_REINSCRIPCION`) y no se escriben fijos en el código.
+- **Trámites**: `NUEVO_INGRESO`, `REINSCRIPCION`, `REINGRESO` (lista cerrada; el servidor valida contra ella).
+- **Semestres de reinscripción**: salen del último dígito de `PERIODO_REINSCRIPCION` y no se escriben fijos en el código.
+  - Periodo `-2` (febrero–julio): se reinscribe a **2°, 4° y 6°**.
+  - Periodo `-1` (agosto–enero): se reinscribe a **3° y 5°**, y 1° entra por nuevo ingreso.
+  - El alumno elige el semestre que le corresponde dentro de esa lista.
+- **Reingreso**: el alumno puede elegir uno o varios semestres (1° a 6°). Se agrega "Historial académico original" a la lista de documentos. Si el alumno tiene baja temporal o más de 4 materias adeudadas, se bloquea el trámite en línea y se le remite a la Oficina de Control Escolar. **El dato de la BD prevalece sobre lo que declare el alumno.**
+- **Reinscripción / reingreso sin CURP en la BD**: se piden la escuela de procedencia y el subsistema (`DGETI`, `ESTATAL`, `OTRO_SUBSISTEMA`). Si viene de una escuela estatal o de otro subsistema, se agrega "Convalidación de estudios".
+- **Enfermería General**: requiere además el formato de la especialidad (Acuerdo general de Enfermería).
+- A cada especialidad se le asigna un color de folder en la inscripción. Los formatos oficiales están en la carpeta de Drive "FORMATOS PARA REINSCRIPCIÓN 2025-2".
+- La **lista de documentos** tiene una sola fuente: `CONFIG_DOCUMENTOS` y `CONFIG_FORMATOS`, consultada con `action=documentos`. El frontend no lleva una lista propia.
+- Los **catálogos** (carreras, secundarias) se cargan con `action=catalogos`. No se escriben en el HTML.
+- **Concordancia de CURP**: compara las 4 primeras letras con los apellidos y nombres. Considera partículas (DE, DEL, LA…), MARÍA/JOSÉ, Ñ→X y la falta de segundo apellido (X). Solo genera una alerta y ofrece botones para corregir; no bloquea el registro.
+- Los textos se guardan en MAYÚSCULAS y los correos en minúsculas. Los teléfonos llevan 10 dígitos.
+
+## Convenciones de código
+- JavaScript sin dependencias. Las funciones privadas de Apps Script terminan en `_`.
+- La lógica de CURP está duplicada en `app.js` y en `Codigo.gs`. Si cambias una, cambia la otra (o centralízala en el servidor).
+- Para escribir en la hoja usa una sola llamada `setValues` por fila, no `setValue` celda por celda.
+- Todo valor capturado por el usuario se sanea antes de escribirlo: si empieza con `= + - @`, se antepone un apóstrofo para que Sheets no lo interprete como fórmula.
+- En el DOM, los datos del usuario se insertan con `textContent` o escapados, nunca con `innerHTML` directo.
+- La zona horaria del proyecto de Apps Script es `America/Mexico_City`.
+
+## Cómo probar
+1. Prueba primero contra una **copia de la hoja**, con su propia implementación de prueba. No pruebes contra la base real.
+2. Abre `index.html` con un servidor local (`python3 -m http.server`) y apunta `APPS_SCRIPT_URL` a la implementación de prueba.
+3. Casos mínimos: los tres tipos de trámite, CURP con apellidos invertidos, alumno sin segundo apellido, reingreso con 5 materias adeudadas, Enfermería y procedencia estatal.

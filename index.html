@@ -1,482 +1,287 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Servicios Escolares — Registro de Padres y Alumnos</title>
-  <style>
-    :root {
-      --primary: #1b4965;
-      --primary-light: #e8f1f5;
-      --accent: #2a9d8f;
-      --accent-dark: #21867a;
-      --bg: #f4f7f9;
-      --card: #ffffff;
-      --text: #1f2937;
-      --muted: #6b7280;
-      --border: #d1d5db;
-      --warn-bg: #fffbeb;
-      --warn-border: #f59e0b;
-      --warn-text: #92400e;
-      --success-bg: #ecfdf5;
-      --success-border: #10b981;
-    }
-    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
-    .container { max-width: 640px; margin: 0 auto; background: var(--card); border-radius: 16px; box-shadow: 0 8px 24px rgba(0,0,0,0.06); overflow: hidden; }
-    .header { background: var(--primary); color: #fff; padding: 22px 24px; text-align: center; }
-    .header h1 { margin: 0; font-size: 1.35rem; font-weight: 700; }
-    .header p { margin: 6px 0 0; font-size: 0.9rem; opacity: 0.9; }
-    .content { padding: 24px; }
-    .choice-grid { display: grid; gap: 16px; margin-top: 8px; }
-    .choice-btn { display: flex; align-items: center; gap: 16px; padding: 20px; border: 2px solid var(--border); border-radius: 14px; background: #fff; cursor: pointer; text-align: left; }
-    .choice-btn:hover { border-color: var(--primary); background: var(--primary-light); }
-    .choice-icon { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; flex-shrink: 0; }
-    .icon-new { background: #d1fae5; color: #065f46; }
-    .icon-reg { background: #dbeafe; color: #1e40af; }
-    .choice-title { font-size: 1.05rem; font-weight: 700; color: var(--primary); display: block; }
-    .choice-desc { font-size: 0.88rem; color: var(--muted); margin-top: 4px; display: block; }
-    .field { margin-bottom: 18px; }
-    label { display: block; font-weight: 600; font-size: 0.95rem; margin-bottom: 6px; }
-    .badge-opt { font-size: 0.75rem; font-weight: 600; background: #e5e7eb; color: #374151; padding: 2px 8px; border-radius: 99px; margin-left: 6px; }
-    input, select, textarea { width: 100%; padding: 12px 14px; font-size: 1rem; border: 1.5px solid var(--border); border-radius: 10px; background: #fff; }
-    .uppercase { text-transform: uppercase; }
-    .info-card { background: var(--success-bg); border: 1.5px solid var(--success-border); border-radius: 12px; padding: 14px 16px; margin-bottom: 18px; font-size: 0.92rem; }
-    .warn-card { background: var(--warn-bg); border: 2px solid var(--warn-border); color: var(--warn-text); border-radius: 12px; padding: 14px 16px; margin-bottom: 18px; font-size: 0.9rem; }
-    .btn-row { display: flex; gap: 12px; margin-top: 20px; }
-    .btn { flex: 1; padding: 14px 18px; border: none; border-radius: 10px; font-size: 1rem; font-weight: 700; cursor: pointer; }
-    .btn-primary { background: var(--accent); color: #fff; }
-    .btn-secondary { background: #e5e7eb; color: #374151; }
-    .btn-warn { background: #d97706; color: #fff; }
-    .alert-error { background: #fef2f2; border: 1.5px solid #ef4444; color: #991b1b; padding: 12px 14px; border-radius: 10px; margin-bottom: 16px; font-size: 0.9rem; display: none; }
-    .hidden { display: none !important; }
-    .receipt { text-align: center; padding: 16px 8px; }
-    .receipt-code { font-size: 1.8rem; font-weight: 800; color: var(--primary); background: var(--primary-light); padding: 12px 24px; border-radius: 12px; display: inline-block; margin: 12px 0; }
-  </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Servicios Escolares CBTis No. 190 – Registro y Expediente</title>
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-<div class="container">
-  <div class="header">
-    <h1>Servicios Escolares</h1>
-    <p>Portal de Registro para Padres, Madres, Tutores y Alumnos</p>
-  </div>
-
-  <div class="content">
-    <div id="globalError" class="alert-error"></div>
-
-    <div id="screenHome">
-      <div class="choice-grid">
-        <button type="button" class="choice-btn" onclick="abrirPre()">
-          <div class="choice-icon icon-new">📝</div>
-          <div>
-            <span class="choice-title">Solicitar mi Ficha (Nuevo Ingreso)</span>
-            <span class="choice-desc">Registro inicial, secundaria de procedencia, opciones de carrera y cita.</span>
-          </div>
-        </button>
-        <button type="button" class="choice-btn" onclick="abrirReg()">
-          <div class="choice-icon icon-reg">🩺</div>
-          <div>
-            <span class="choice-title">Inscripción / Reinscripción y Cédula Médica</span>
-            <span class="choice-desc">Busca por CURP para actualizar datos y registrar contactos de emergencia.</span>
-          </div>
-        </button>
-      </div>
+  <header class="topbar no-print">
+    <div class="container">
+      <span class="badge">DGETI · CBTis No. 190</span>
+      <h1>Sistema Integral de Servicios Escolares</h1>
+      <p>Expediente escolar, datos médicos y de emergencia, requisitos y ficha imprimible</p>
     </div>
+  </header>
 
-    <div id="flowPre" class="hidden">
-      <div class="field">
-        <label for="preCurp">CURP (18 caracteres)</label>
-        <input type="text" id="preCurp" class="uppercase" maxlength="18" placeholder="Ej. CARD110930MVZLYNA5" oninput="evaluarCurpEnVivo()">
+  <main class="container">
+    <section class="card no-print">
+      <h2>1. Precarga por CURP o Matrícula</h2>
+      <p class="hint">Si ya cuentas con registro previo o matrícula, búscalo para precargar tus datos y verificar tu estatus.</p>
+      <div class="row-inline">
+        <input type="text" id="busquedaClave" maxlength="18" placeholder="CURP (18 caracteres) o Matrícula / No. de Control" />
+        <button type="button" id="btnBuscar" class="btn btn-secondary">Buscar</button>
       </div>
-      <div id="curpPreview" class="info-card hidden"></div>
-      <div class="field">
-        <label for="preApPat">Primer apellido</label>
-        <input type="text" id="preApPat" class="uppercase" oninput="evaluarCurpEnVivo()">
-      </div>
-      <div class="field">
-        <label for="preApMat">Segundo apellido</label>
-        <input type="text" id="preApMat" class="uppercase" oninput="evaluarCurpEnVivo()">
-      </div>
-      <div class="field">
-        <label for="preNombres">Nombre(s)</label>
-        <input type="text" id="preNombres" class="uppercase" oninput="evaluarCurpEnVivo()">
-      </div>
-      <div id="curpWarn" class="warn-card hidden">
-        <div id="curpWarnText"></div>
-      </div>
-      <div class="field">
-        <label for="preSec">Secundaria de procedencia</label>
-        <select id="preSec"></select>
-      </div>
-      <div class="field">
-        <label for="preProm">Promedio de secundaria</label>
-        <input type="text" id="preProm" inputmode="decimal" placeholder="Ej. 8.5">
-      </div>
-      <div class="field">
-        <label for="preOp1">Primera opción de carrera</label>
-        <select id="preOp1"></select>
-      </div>
-      <div class="field">
-        <label for="preTutor">Nombre del tutor</label>
-        <input type="text" id="preTutor" class="uppercase">
-      </div>
-      <div class="field">
-        <label for="preTel">Teléfono del tutor (10 dígitos)</label>
-        <input type="tel" id="preTel" maxlength="10" inputmode="numeric">
-      </div>
-      <div class="field">
-        <label for="preCorreoTutor">Correo del tutor <span class="badge-opt">Opcional</span></label>
-        <input type="email" id="preCorreoTutor" placeholder="Puede quedar en blanco">
-      </div>
-      <div class="field">
-        <label for="preFecha">Fecha de cita</label>
-        <input type="date" id="preFecha">
-      </div>
-      <div class="field">
-        <label for="preHorario">Horario</label>
-        <select id="preHorario"></select>
-      </div>
-      <div class="btn-row">
-        <button type="button" class="btn btn-secondary" onclick="irInicio()">Regresar</button>
-        <button type="button" id="btnEnviarPre" class="btn btn-primary" onclick="enviarPre(false)">Enviar Ficha</button>
-      </div>
-    </div>
+      <div id="estadoBusqueda" class="status-box hidden"></div>
+    </section>
 
-    <div id="flowReg" class="hidden">
-      <div id="boxBuscar">
+    <form id="formExpediente" class="card no-print" novalidate>
+      <h2>2. Tipo de Trámite y Semestre</h2>
+
+      <div class="grid-2">
         <div class="field">
-          <label for="buscarCurp">CURP del alumno</label>
-          <input type="text" id="buscarCurp" class="uppercase" maxlength="18" placeholder="Ej. CARD110930MVZLYNA5">
+          <label for="tramite">Tipo de trámite *</label>
+          <select id="tramite" name="tramite" required>
+            <option value="NUEVO_INGRESO">Nuevo Ingreso / Preinscripción</option>
+            <option value="REINSCRIPCION">Reinscripción</option>
+            <option value="REINGRESO">Reingreso</option>
+          </select>
         </div>
-        <div class="btn-row">
-          <button type="button" class="btn btn-secondary" onclick="irInicio()">Regresar</button>
-          <button type="button" id="btnBuscar" class="btn btn-primary" onclick="buscarExpediente()">Buscar</button>
+
+        <div class="field">
+          <label for="matricula">Matrícula / No. de Control (si aplica)</label>
+          <input type="text" id="matricula" name="matricula" placeholder="Ej. 25330051900123" />
         </div>
       </div>
 
-      <div id="boxCedula" class="hidden">
-        <div id="datosAlumnoBox" class="info-card"></div>
+      <div id="bloqueSemestreReingreso" class="subpanel hidden">
+        <label class="sublabel">Semestre(s) al que te vas a inscribir (opción múltiple) *</label>
+        <div class="checkbox-grid">
+          <label class="chk-item"><input type="checkbox" name="semReingreso" value="1°" /> 1° Semestre</label>
+          <label class="chk-item"><input type="checkbox" name="semReingreso" value="2°" /> 2° Semestre</label>
+          <label class="chk-item"><input type="checkbox" name="semReingreso" value="3°" /> 3° Semestre</label>
+          <label class="chk-item"><input type="checkbox" name="semReingreso" value="4°" /> 4° Semestre</label>
+          <label class="chk-item"><input type="checkbox" name="semReingreso" value="5°" /> 5° Semestre</label>
+          <label class="chk-item"><input type="checkbox" name="semReingreso" value="6°" /> 6° Semestre</label>
+        </div>
+
+        <div class="grid-2" style="margin-top: 10px;">
+          <div class="field">
+            <label for="materiasAdeudadas">Materias adeudadas</label>
+            <input type="number" id="materiasAdeudadas" name="materiasAdeudadas" min="0" max="30" value="0" />
+          </div>
+          <div class="field">
+            <label for="bajaTemporal">¿Cuentas con baja temporal?</label>
+            <select id="bajaTemporal" name="bajaTemporal">
+              <option value="NO">No</option>
+              <option value="SI">Sí</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div id="bloqueSemestreReinscripcion" class="subpanel hidden">
         <div class="field">
-          <label for="c1Nom">Contacto de emergencia 1 (Tutor)</label>
-          <input type="text" id="c1Nom" class="uppercase" placeholder="Nombre completo" style="margin-bottom:8px;">
-          <input type="tel" id="c1Tel" maxlength="10" inputmode="numeric" placeholder="Teléfono 10 dígitos">
+          <label for="semReinscripcion">Semestre a inscribir *</label>
+          <select id="semReinscripcion" name="semReinscripcion">
+            <option value="2°">Solo 2° Semestre</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="bloqueProcedencia" class="subpanel hidden">
+        <div class="grid-2">
+          <div class="field">
+            <label for="escuelaProcedencia">Escuela de procedencia *</label>
+            <input type="text" id="escuelaProcedencia" name="escuelaProcedencia" placeholder="Nombre de la escuela de procedencia" />
+          </div>
+          <div class="field">
+            <label for="tipoProcedencia">Tipo de subsistema / procedencia *</label>
+            <select id="tipoProcedencia" name="tipoProcedencia">
+              <option value="DGETI">DGETI (CBTis / CETis)</option>
+              <option value="ESTATAL">Escuela Estatal</option>
+              <option value="OTRO_SUBSISTEMA">Otro Subsistema (CONALEP, COBAEV, Bachillerato General, etc.)</option>
+            </select>
+          </div>
+        </div>
+        <p id="notaCurpExistente" class="hint hidden">CURP detectada en la base de datos del plantel: no es necesario capturar escuela de procedencia si ya consta en tu expediente.</p>
+      </div>
+
+      <div id="alertaControlEscolar" class="status-box err hidden"></div>
+
+      <h2>3. Datos del Alumno y Concordancia con CURP</h2>
+      <div class="grid-2">
+        <div class="field">
+          <label for="curp">CURP (18 caracteres) *</label>
+          <input type="text" id="curp" name="curp" maxlength="18" required placeholder="18 caracteres" />
         </div>
         <div class="field">
-          <label for="c2Nom">Contacto de emergencia 2</label>
-          <input type="text" id="c2Nom" class="uppercase" placeholder="Nombre completo" style="margin-bottom:8px;">
-          <input type="tel" id="c2Tel" maxlength="10" inputmode="numeric" placeholder="Teléfono 10 dígitos">
+          <label for="carreraAsignada">Especialidad / Carrera *</label>
+          <select id="carreraAsignada" name="carreraAsignada" required>
+            <option value="PROGRAMACIÓN">Programación</option>
+            <option value="ENFERMERÍA GENERAL">Enfermería General</option>
+            <option value="INTELIGENCIA ARTIFICIAL">Inteligencia Artificial</option>
+            <option value="CIBERSEGURIDAD">Ciberseguridad</option>
+            <option value="ADMINISTRACIÓN DE RECURSOS HUMANOS">Administración de Recursos Humanos</option>
+            <option value="CONTABILIDAD">Contabilidad</option>
+            <option value="COMERCIO INTERNACIONAL Y ADUANAS">Comercio Internacional y Aduanas</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="field">
+          <label for="apellidoPaterno">Primer Apellido *</label>
+          <input type="text" id="apellidoPaterno" name="apellidoPaterno" required />
         </div>
         <div class="field">
-          <label for="c3Nom">Contacto de emergencia 3</label>
-          <input type="text" id="c3Nom" class="uppercase" placeholder="Nombre completo" style="margin-bottom:8px;">
-          <input type="tel" id="c3Tel" maxlength="10" inputmode="numeric" placeholder="Teléfono 10 dígitos">
+          <label for="apellidoMaterno">Segundo Apellido</label>
+          <input type="text" id="apellidoMaterno" name="apellidoMaterno" placeholder="Opcional si solo tiene uno" />
         </div>
         <div class="field">
-          <label for="salAfil">Servicio médico</label>
-          <select id="salAfil">
-            <option value="IMSS">IMSS</option>
-            <option value="ISSSTE">ISSSTE</option>
-            <option value="IMSS-BIENESTAR">IMSS-Bienestar</option>
-            <option value="NINGUNO">Ninguno</option>
+          <label for="nombres">Nombre(s) *</label>
+          <input type="text" id="nombres" name="nombres" required />
+        </div>
+      </div>
+
+      <div id="alertaCurpBox" class="alert-box hidden">
+        <p id="alertaCurpTexto"></p>
+        <div class="alert-actions">
+          <button type="button" id="btnIntercambiarApellidos" class="btn btn-warning hidden">Intercambiar Apellidos</button>
+          <button type="button" id="btnIntercambiarNombres" class="btn btn-warning hidden">Invertir Nombres</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label for="correoAlumno">Correo electrónico del alumno *</label>
+          <input type="email" id="correoAlumno" name="correoAlumno" required placeholder="alumno@correo.com" />
+        </div>
+        <div class="field">
+          <label for="telAlumno">Teléfono celular del alumno (10 dígitos) *</label>
+          <input type="tel" id="telAlumno" name="telAlumno" maxlength="10" required placeholder="2291234567" />
+        </div>
+      </div>
+
+      <h2>4. Padre, Madre o Tutor (y Contacto de Emergencia)</h2>
+      <div class="grid-3">
+        <div class="field">
+          <label for="nombreTutor">Nombre completo del tutor *</label>
+          <input type="text" id="nombreTutor" name="nombreTutor" required />
+        </div>
+        <div class="field">
+          <label for="parentescoTutor">Parentesco *</label>
+          <select id="parentescoTutor" name="parentescoTutor" required>
+            <option value="MADRE">Madre</option>
+            <option value="PADRE">Padre</option>
+            <option value="TUTOR">Tutor(a) legal</option>
           </select>
         </div>
         <div class="field">
-          <label for="salCond">Enfermedades, alergias o medicamentos (escribe NINGUNA si no aplica)</label>
-          <input type="text" id="salCond" class="uppercase" value="NINGUNA">
-        </div>
-        <div class="btn-row">
-          <button type="button" class="btn btn-secondary" onclick="irInicio()">Cancelar</button>
-          <button type="button" id="btnGuardarCed" class="btn btn-primary" onclick="guardarCedula()">Guardar Cédula</button>
+          <label for="telTutor">Teléfono del tutor (10 dígitos) *</label>
+          <input type="tel" id="telTutor" name="telTutor" maxlength="10" required placeholder="2291234567" />
         </div>
       </div>
-    </div>
 
-    <div id="screenRec" class="hidden receipt">
-      <div style="font-size:2.8rem;">✅</div>
-      <h2 id="recTitulo" style="color:var(--primary); margin:8px 0;"></h2>
-      <div id="recFolio" class="receipt-code"></div>
-      <p id="recDetalle" style="color:var(--muted);"></p>
-      <button type="button" class="btn btn-primary" style="width:100%;" onclick="irInicio()">Volver al inicio</button>
-    </div>
-  </div>
-</div>
+      <div class="grid-3">
+        <div class="field">
+          <label for="correoTutor">Correo del tutor (opcional)</label>
+          <input type="email" id="correoTutor" name="correoTutor" placeholder="Opcional" />
+        </div>
+        <div class="field">
+          <label for="contactoEmerg2Nombre">Contacto emergencia adicional</label>
+          <input type="text" id="contactoEmerg2Nombre" name="contactoEmerg2Nombre" placeholder="Nombre completo" />
+        </div>
+        <div class="field">
+          <label for="contactoEmerg2Tel">Tel. emergencia adicional (10 dígitos)</label>
+          <input type="tel" id="contactoEmerg2Tel" name="contactoEmerg2Tel" maxlength="10" placeholder="2291234567" />
+        </div>
+      </div>
 
-<script>
-  const API_URL = 'https://script.google.com/macros/s/AKfycbxm0W_lNP1fyDmFTKxpNKuZxxU1z7ucfEnVakoqu9V-P597MuCNiZJwSYlKc4aSBHfR/exec';
-  let ALUMNO = null;
+      <h2>5. Datos Médicos y Completar Expediente</h2>
+      <div class="grid-3">
+        <div class="field">
+          <label for="tipoSangre">Tipo de sangre *</label>
+          <select id="tipoSangre" name="tipoSangre" required>
+            <option value="DESCONOCIDO">Desconocido</option>
+            <option value="O+">O+</option>
+            <option value="O-">O-</option>
+            <option value="A+">A+</option>
+            <option value="A-">A-</option>
+            <option value="B+">B+</option>
+            <option value="B-">B-</option>
+            <option value="AB+">AB+</option>
+            <option value="AB-">AB-</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="institucionSalud">Institución médica *</label>
+          <select id="institucionSalud" name="institucionSalud" required>
+            <option value="IMSS-BIENESTAR">IMSS-Bienestar / Seguro Facultativo</option>
+            <option value="IMSS">IMSS</option>
+            <option value="ISSSTE">ISSSTE</option>
+            <option value="PEMEX / SEDENA / SEMAR">PEMEX / SEDENA / SEMAR</option>
+            <option value="NINGUNA">Ninguna</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="noAfiliacion">No. de afiliación / NSS</label>
+          <input type="text" id="noAfiliacion" name="noAfiliacion" placeholder="NO TIENE o número" />
+        </div>
+      </div>
 
-  window.onload = function() {
-    fetch(API_URL + '?action=catalogos')
-      .then(function(r) { return r.json(); })
-      .then(function(data) {
-        if (!data || !data.exito) {
-          mostrarError((data && data.mensaje) || 'No se pudieron cargar los catálogos.');
-          return;
-        }
-        const selSec = document.getElementById('preSec');
-        selSec.innerHTML = '<option value="">-- Selecciona --</option>';
-        (data.secundarias || []).forEach(function(s) {
-          const o = document.createElement('option');
-          o.value = s.id;
-          o.textContent = s.nombre;
-          selSec.appendChild(o);
-        });
+      <div class="grid-3">
+        <div class="field">
+          <label for="alergias">Alergias</label>
+          <input type="text" id="alergias" name="alergias" value="NINGUNA" />
+        </div>
+        <div class="field">
+          <label for="enfermedadesCronicas">Enfermedades crónicas</label>
+          <input type="text" id="enfermedadesCronicas" name="enfermedadesCronicas" value="NINGUNA" />
+        </div>
+        <div class="field">
+          <label for="medicamentosUsoRegular">Medicamentos de uso regular</label>
+          <input type="text" id="medicamentosUsoRegular" name="medicamentosUsoRegular" value="NINGUNO" />
+        </div>
+      </div>
 
-        const selOp1 = document.getElementById('preOp1');
-        selOp1.innerHTML = '<option value="">-- Selecciona --</option>';
-        (data.carreras || []).forEach(function(c) {
-          const o = document.createElement('option');
-          o.value = c;
-          o.textContent = c;
-          selOp1.appendChild(o);
-        });
+      <div class="grid-2">
+        <div class="field">
+          <label for="restriccionesMedicas">Restricciones médicas / discapacidad</label>
+          <input type="text" id="restriccionesMedicas" name="restriccionesMedicas" value="NINGUNA" />
+        </div>
+        <div class="field">
+          <label for="hospitalAlterno">Hospital de atención alterna</label>
+          <input type="text" id="hospitalAlterno" name="hospitalAlterno" value="NINGUNO" />
+        </div>
+      </div>
 
-        const selHor = document.getElementById('preHorario');
-        selHor.innerHTML = '';
-        (data.horarios || []).forEach(function(h) {
-          const o = document.createElement('option');
-          o.value = h;
-          o.textContent = h;
-          selHor.appendChild(o);
-        });
-      })
-      .catch(function(err) {
-        mostrarError('Error al conectar con el servidor: ' + (err && err.message ? err.message : String(err)));
-      });
-  };
+      <div class="consent-box">
+        <label class="checkbox-label">
+          <input type="checkbox" id="aceptoPrivacidad" required />
+          <span>Acepto el tratamiento de datos personales y médicos conforme al Aviso de Privacidad del CBTis No. 190 para integración de expediente y atención de emergencias.</span>
+        </label>
+      </div>
 
-  function mostrarError(msg) {
-    const el = document.getElementById('globalError');
-    el.textContent = msg;
-    el.style.display = 'block';
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
+      <div class="actions-bar">
+        <button type="submit" id="btnGuardar" class="btn btn-primary">Guardar Expediente y Datos Médicos</button>
+        <button type="button" id="btnVerFichaPrevia" class="btn btn-secondary">Descargar / Imprimir Ficha y Requisitos</button>
+      </div>
 
-  function limpiarError() {
-    document.getElementById('globalError').style.display = 'none';
-  }
+      <div id="mensajeFinal" class="status-box hidden"></div>
+    </form>
 
-  function irInicio() {
-    limpiarError();
-    ['flowPre', 'flowReg', 'screenRec', 'boxCedula'].forEach(function(id) {
-      document.getElementById(id).classList.add('hidden');
-    });
-    document.getElementById('boxBuscar').classList.remove('hidden');
-    document.getElementById('screenHome').classList.remove('hidden');
-  }
+    <section id="panelComprobante" class="card ficha-box">
+      <div class="ficha-header">
+        <div>
+          <span class="badge">CBTis No. 190 · SERVICIOS ESCOLARES</span>
+          <h2>Ficha de Registro, Datos Médicos y Documentos Necesarios</h2>
+        </div>
+        <button type="button" id="btnImprimirFicha" class="btn btn-primary no-print">Descargar / Imprimir Ficha</button>
+      </div>
 
-  function abrirPre() {
-    limpiarError();
-    document.getElementById('screenHome').classList.add('hidden');
-    document.getElementById('flowPre').classList.remove('hidden');
-  }
+      <div id="resumenFicha" class="ficha-grid"></div>
 
-  function abrirReg() {
-    limpiarError();
-    document.getElementById('screenHome').classList.add('hidden');
-    document.getElementById('flowReg').classList.remove('hidden');
-  }
+      <h3>Documentos y Formatos Requeridos para Entrega</h3>
+      <div id="listaDocumentos" class="docs-list"></div>
 
-  function sinAcento(s) {
-    return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/Ñ/g, 'N').toUpperCase().trim();
-  }
+      <p class="hint" style="margin-top: 12px;">
+        <strong>Indicaciones:</strong> Acude con tu madre, padre o tutor a la Ventanilla de Servicios Escolares del CBTis No. 190 con los documentos ordenados según esta lista.
+      </p>
+    </section>
+  </main>
 
-  function inicialRelevante(txt) {
-    const partes = sinAcento(txt).split(/\s+/).filter(Boolean);
-    const ign = ['DE', 'DEL', 'LA', 'LAS', 'LOS', 'Y', 'MC', 'MAC', 'VAN', 'VON'];
-    for (let i = 0; i < partes.length; i++) {
-      if (ign.indexOf(partes[i]) === -1) return partes[i].charAt(0);
-    }
-    return partes.length ? partes[0].charAt(0) : '';
-  }
-
-  function swapApellidos() {
-    const a = document.getElementById('preApPat');
-    const b = document.getElementById('preApMat');
-    const tmp = a.value;
-    a.value = b.value;
-    b.value = tmp;
-    evaluarCurpEnVivo();
-  }
-
-  function intercambiarNombres() {
-    const inpNom = document.getElementById('preNombres');
-    const partes = sinAcento(inpNom.value).split(/\s+/).filter(Boolean);
-    if (partes.length >= 2) {
-      const primero = partes.shift();
-      partes.push(primero);
-      inpNom.value = partes.join(' ');
-      evaluarCurpEnVivo();
-    }
-  }
-
-  function evaluarCurpEnVivo() {
-    const inp = document.getElementById('preCurp');
-    const c = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    inp.value = c;
-    const prev = document.getElementById('curpPreview');
-    const curpValida = /^[A-Z]{4}[0-9]{6}[HM][A-Z]{5}[0-9A-Z][0-9]$/.test(c);
-
-    if (curpValida) {
-      const aa = parseInt(c.substring(4, 6), 10);
-      const yyyy = aa <= 30 ? 2000 + aa : 1900 + aa;
-      prev.innerHTML = 'Nacimiento detectado: <strong>' + c.substring(8, 10) + '/' + c.substring(6, 8) + '/' + yyyy + '</strong> | Sexo: <strong>' + (c.charAt(10) === 'H' ? 'Hombre' : 'Mujer') + '</strong>';
-      prev.classList.remove('hidden');
-    } else {
-      prev.classList.add('hidden');
-    }
-
-    const p = document.getElementById('preApPat').value;
-    const m = document.getElementById('preApMat').value;
-    const n = document.getElementById('preNombres').value;
-    const warn = document.getElementById('curpWarn');
-
-    if (curpValida && p && n) {
-      const iPat = inicialRelevante(p);
-      const iMat = (!m || sinAcento(m) === 'X') ? 'X' : inicialRelevante(m);
-      const iNomList = sinAcento(n)
-        .split(/\s+/)
-        .filter(function(w) { return w && ['DE', 'DEL', 'LA', 'LAS', 'LOS', 'Y', 'MA', 'MA.'].indexOf(w) === -1; })
-        .map(function(w) { return w.charAt(0); });
-
-      const okPat = iPat === c.charAt(0);
-      const okMat = iMat === c.charAt(2) || (iMat === 'X' && c.charAt(2) === 'X');
-      const okNom = iNomList.indexOf(c.charAt(3)) !== -1;
-
-      const mismosApellidosInicial = (iPat && iMat && iMat !== 'X' && iPat === iMat && (!okPat || !okMat));
-      const tieneDosNombres = sinAcento(n).split(/\s+/).filter(Boolean).length >= 2;
-
-      if (!okPat || !okMat || !okNom || mismosApellidosInicial) {
-        let msg = 'Revisa tus datos frente a la CURP (' + c + '): ';
-        if (!okPat && !okMat && iPat === c.charAt(2) && iMat === c.charAt(0)) {
-          msg = 'Parece que invertiste el primer y segundo apellido frente a la CURP (' + c + '). ';
-        }
-        if (!okPat) msg += 'Primer apellido "' + iPat + '" vs CURP "' + c.charAt(0) + '". ';
-        if (!okMat) msg += 'Segundo apellido "' + iMat + '" vs CURP "' + c.charAt(2) + '". ';
-        if (!okNom) msg += 'Nombre "' + iNomList.join('/') + '" vs CURP "' + c.charAt(3) + '".';
-
-        let botonesHtml = '';
-        if (sinAcento(p) && sinAcento(m) && sinAcento(m) !== 'X') {
-          botonesHtml += '<button type="button" class="btn btn-warn" style="margin-top:10px; margin-right:8px; padding:10px 14px; font-size:0.88rem;" onclick="swapApellidos()">↔ Intercambiar Primer y Segundo Apellido</button>';
-        }
-        if (tieneDosNombres && !okNom) {
-          botonesHtml += '<button type="button" class="btn btn-warn" style="margin-top:10px; padding:10px 14px; font-size:0.88rem;" onclick="intercambiarNombres()">↔ Cambiar orden de Nombres</button>';
-        }
-
-        document.getElementById('curpWarnText').innerHTML = '<div>' + msg + '</div>' + botonesHtml;
-        warn.classList.remove('hidden');
-        return;
-      }
-    }
-    warn.classList.add('hidden');
-  }
-
-  function enviarPre(confirmarAlerta) {
-    limpiarError();
-    const selSec = document.getElementById('preSec');
-    const payload = {
-      curp: document.getElementById('preCurp').value,
-      apellidoPaterno: document.getElementById('preApPat').value,
-      apellidoMaterno: document.getElementById('preApMat').value,
-      nombres: document.getElementById('preNombres').value,
-      confirmarAlertaCurp: confirmarAlerta === true,
-      idSecundaria: selSec.value,
-      nombreSecundaria: selSec.options[selSec.selectedIndex] ? selSec.options[selSec.selectedIndex].text : '',
-      promedio: document.getElementById('preProm').value,
-      opcion1: document.getElementById('preOp1').value,
-      nombreTutor: document.getElementById('preTutor').value,
-      telTutor: document.getElementById('preTel').value,
-      correoTutor: document.getElementById('preCorreoTutor').value,
-      fechaCita: document.getElementById('preFecha').value,
-      horarioCita: document.getElementById('preHorario').value
-    };
-
-    const btn = document.getElementById('btnEnviarPre');
-    btn.disabled = true;
-
-    fetch(API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'preinscripcion', payload: payload })
-    })
-      .then(function(r) { return r.json(); })
-      .then(function(res) {
-        btn.disabled = false;
-        if (!res.exito) {
-          mostrarError(res.mensaje || 'No se pudo guardar el registro.');
-          return;
-        }
-        document.getElementById('flowPre').classList.add('hidden');
-        document.getElementById('screenRec').classList.remove('hidden');
-        document.getElementById('recTitulo').textContent = res.duplicado ? 'Ficha ya registrada' : '¡Ficha generada!';
-        document.getElementById('recFolio').textContent = 'FICHA #' + res.noFicha;
-        document.getElementById('recDetalle').textContent = (res.nombreCompleto || '') + (res.fechaCita ? ' — Cita: ' + res.fechaCita + ' (' + res.horarioCita + ')' : '');
-      })
-      .catch(function(err) {
-        btn.disabled = false;
-        mostrarError('Error de conexión: ' + (err && err.message ? err.message : String(err)));
-      });
-  }
-
-  function buscarExpediente() {
-    limpiarError();
-    const curp = document.getElementById('buscarCurp').value.trim().toUpperCase();
-    if (!curp) return mostrarError('Escribe una CURP.');
-
-    fetch(API_URL + '?action=buscar&curp=' + encodeURIComponent(curp))
-      .then(function(r) { return r.json(); })
-      .then(function(res) {
-        if (!res.encontrado) return mostrarError(res.mensaje);
-        ALUMNO = res.alumno;
-        document.getElementById('boxBuscar').classList.add('hidden');
-        document.getElementById('boxCedula').classList.remove('hidden');
-        document.getElementById('datosAlumnoBox').innerHTML = '<strong>' + ALUMNO.NOMBRE_COMPLETO_OFICIAL + '</strong> — CURP: ' + ALUMNO.CURP;
-        document.getElementById('c1Nom').value = ALUMNO.NOMBRE_TUTOR_1 || '';
-        document.getElementById('c1Tel').value = ALUMNO.TEL_TUTOR_1_10D || '';
-      })
-      .catch(function(err) {
-        mostrarError('Error al buscar: ' + (err && err.message ? err.message : String(err)));
-      });
-  }
-
-  function guardarCedula() {
-    limpiarError();
-    if (!ALUMNO || !ALUMNO.CURP) return mostrarError('Primero busca un expediente por CURP.');
-    const cond = document.getElementById('salCond').value.trim().toUpperCase();
-    const payload = {
-      curp: ALUMNO.CURP,
-      contacto1Nombre: document.getElementById('c1Nom').value,
-      contacto1Parentesco: 'TUTOR',
-      contacto1Tel: document.getElementById('c1Tel').value,
-      contacto2Nombre: document.getElementById('c2Nom').value,
-      contacto2Parentesco: 'CONTACTO 2',
-      contacto2Tel: document.getElementById('c2Tel').value,
-      contacto3Nombre: document.getElementById('c3Nom').value,
-      contacto3Parentesco: 'CONTACTO 3',
-      contacto3Tel: document.getElementById('c3Tel').value,
-      institucionAfiliacion: document.getElementById('salAfil').value,
-      tieneCondicion: cond !== '' && cond !== 'NINGUNA',
-      enfermedades: cond
-    };
-
-    fetch(API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'cedula', payload: payload })
-    })
-      .then(function(r) { return r.json(); })
-      .then(function(res) {
-        if (!res.exito) return mostrarError(res.mensaje);
-        document.getElementById('flowReg').classList.add('hidden');
-        document.getElementById('screenRec').classList.remove('hidden');
-        document.getElementById('recTitulo').textContent = '¡Cédula registrada!';
-        document.getElementById('recFolio').textContent = res.folioSalud;
-        document.getElementById('recDetalle').textContent = 'Alumno: ' + res.nombreAlumno;
-      })
-      .catch(function(err) {
-        mostrarError('Error al guardar: ' + (err && err.message ? err.message : String(err)));
-      });
-  }
-</script>
+  <script src="app.js"></script>
 </body>
 </html>
