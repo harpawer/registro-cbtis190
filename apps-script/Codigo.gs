@@ -352,6 +352,7 @@ function doGet(e) {
       return responderJSON({
         ok: true,
         periodos: periodosVigentes_(),
+        semestresReinscripcion: semestresReinscripcion_(),
         secundarias: leerCatalogoHoja_(HOJAS_SISTEMA.SECUNDARIAS),
         carreras: leerCatalogoHoja_(HOJAS_SISTEMA.CARRERAS)
       });

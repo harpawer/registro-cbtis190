@@ -24,6 +24,8 @@ _Los puntos 6 a 10 se resolvieron en la rama `fix/bloque-b-integracion-gs`. Ahor
 15. `crearPlantillas()` borra todas las filas de `CONFIG_FORMATOS` y solo reescribe las 6 de origen. Cualquier formato agregado a mano se pierde si se vuelve a ejecutar.
 
 ## C. Robustez y seguridad técnica
+_Los puntos 21 y 22 se resolvieron en el rediseño del formulario por pasos (rama `claude/project-thread-mw6o6i`). `action=catalogos` ahora regresa también `semestresReinscripcion`._
+
 16. Sanear las entradas contra inyección de fórmulas (`= + - @`).
 17. Validar en el servidor: formato de CURP, teléfonos de 10 dígitos, correos, lista cerrada de trámites y longitud máxima de los campos.
 18. Escribir cada fila con un solo `setValues`, no celda por celda, para no rebasar el tiempo del bloqueo en temporada alta.
