@@ -121,7 +121,7 @@ const E = {
   salud: {} // clave → { tiene: true/false, detalle: '' }
 };
 
-let catalogos = { carreras: [], secundarias: [], semestresReinscripcion: [], cargado: false };
+let catalogos = { carreras: [], secundarias: [], bachilleratos: [], semestresReinscripcion: [], cargado: false };
 let agenda = []; // [{fecha, etiqueta, horarios:[{horario, libres}]}]
 let curpExisteEnBD = false;
 let registroPrecargado = null;
@@ -463,8 +463,10 @@ function prepararPasoEscuela() {
     }
     mostrar(bloqueSem, true);
   } else if (E.tramite === 'REINGRESO') {
-    $('tituloSemestre').textContent = '¿A qué semestre(s) te inscribes? Puedes elegir varios.';
-    dibujarOpciones('semestres', ['1°', '2°', '3°', '4°', '5°', '6°'].map(s => ({ valor: s, texto: s })), { multiple: true });
+    $('tituloSemestre').textContent = '¿A qué semestre te inscribes?';
+    dibujarOpciones('semestres', ['1°', '2°', '3°', '4°', '5°', '6°'].map(s => ({ valor: s, texto: s })), {
+      alCambiar: (v) => { E.semestres = [v]; marcarOpciones('semestres'); }
+    });
     mostrar(bloqueSem, true);
   } else {
     E.semestres = ['1°'];
@@ -472,19 +474,86 @@ function prepararPasoEscuela() {
   }
 
   // Secundaria (nuevo ingreso) o procedencia (reinscripción / reingreso sin registro)
-  mostrar($('bloqueSecundaria'), E.tramite === 'NUEVO_INGRESO');
+  const pideSecundaria = E.tramite === 'NUEVO_INGRESO';
+  mostrar($('bloqueSecundaria'), pideSecundaria);
+  if (pideSecundaria) llenarSelectorEscuela('secundariaSel', 'secundariaOtra', catalogos.secundarias, 'Elige tu secundaria');
+
   const pideProcedencia = esReins() && !curpExisteEnBD;
   mostrar($('bloqueProcedencia'), pideProcedencia);
-  if (pideProcedencia) dibujarOpciones('tipoProcedencia', PROCEDENCIAS);
+  if (pideProcedencia) {
+    dibujarOpciones('tipoProcedencia', PROCEDENCIAS, { alCambiar: prepararBachilleratos });
+    prepararBachilleratos();
+  }
+
+  if (!catalogos.cargado) cargarCatalogos(); // reintenta si la primera carga falló
+}
+
+/* Lista de escuelas con la opción "Otra" al final; solo con "Otra" se escribe el nombre. */
+const OTRA = '__OTRA__';
+
+function llenarSelectorEscuela(selId, inputId, nombres, textoInicial) {
+  const sel = $(selId);
+  const input = $(inputId);
+  const previo = sel.value;
+  sel.replaceChildren();
+  if (!nombres.length) { // sin catálogo: se escribe directamente
+    mostrar(sel, false);
+    mostrar(input, true);
+    return;
+  }
+  const agregar = (valor, texto) => {
+    const op = document.createElement('option');
+    op.value = valor;
+    op.textContent = texto;
+    sel.appendChild(op);
+  };
+  agregar('', textoInicial);
+  nombres.forEach(n => agregar(n, n));
+  agregar(OTRA, 'Otra (no está en la lista)');
+  sel.value = (previo === OTRA || nombres.includes(previo)) ? previo : '';
+  mostrar(sel, true);
+  mostrar(input, sel.value === OTRA);
+}
+
+function valorEscuela(selId, inputId) {
+  const sel = $(selId);
+  if (sel.classList.contains('hidden') || sel.value === OTRA) return mayus(val(inputId));
+  return mayus(sel.value);
+}
+
+[['secundariaSel', 'secundariaOtra'], ['bachilleratoSel', 'escuelaProcedencia']].forEach(([selId, inputId]) => {
+  $(selId).addEventListener('change', () => {
+    ocultarError();
+    const otra = $(selId).value === OTRA;
+    mostrar($(inputId), otra);
+    if (otra) $(inputId).focus();
+  });
+});
+
+function prepararBachilleratos() {
+  const sel = $('bachilleratoSel');
+  if (!E.tipoProcedencia) { // primero se elige el subsistema
+    mostrar(sel, false);
+    mostrar($('escuelaProcedencia'), false);
+    return;
+  }
+  if (sel.dataset.subsistema !== E.tipoProcedencia) sel.value = ''; // cambió el subsistema
+  sel.dataset.subsistema = E.tipoProcedencia;
+  const nombres = catalogos.bachilleratos.filter(b => b.subsistema === E.tipoProcedencia).map(b => b.nombre);
+  llenarSelectorEscuela('bachilleratoSel', 'escuelaProcedencia', nombres, 'Elige tu escuela');
 }
 
 function validarPasoEscuela() {
   if (!E.carrera) return 'Elige tu especialidad.';
   if (esReins() && !E.semestres.length) return 'Elige el semestre.';
-  if (E.tramite === 'NUEVO_INGRESO' && !val('secundaria')) return 'Escribe o elige tu secundaria.';
+  if (E.tramite === 'NUEVO_INGRESO') {
+    if ($('secundariaSel').value === '' && !$('secundariaSel').classList.contains('hidden')) return 'Elige tu secundaria.';
+    if (!valorEscuela('secundariaSel', 'secundariaOtra')) return 'Escribe el nombre de tu secundaria.';
+  }
   if (esReins() && !curpExisteEnBD) {
     if (!E.tipoProcedencia) return 'Elige de qué tipo de escuela vienes.';
-    if (!val('escuelaProcedencia')) return 'Escribe el nombre de tu escuela de procedencia.';
+    if ($('bachilleratoSel').value === '' && !$('bachilleratoSel').classList.contains('hidden')) return 'Elige tu escuela de procedencia.';
+    if (!valorEscuela('bachilleratoSel', 'escuelaProcedencia')) return 'Escribe el nombre de tu escuela de procedencia.';
   }
   return '';
 }
@@ -619,7 +688,9 @@ function dibujarResumen() {
 function construirPayload() {
   const procedencia = curpExisteEnBD
     ? (registroPrecargado.NOMBRE_SECUNDARIA_CAPTURADO || '')
-    : (E.tramite === 'NUEVO_INGRESO' ? mayus(val('secundaria')) : mayus(val('escuelaProcedencia')));
+    : (E.tramite === 'NUEVO_INGRESO'
+      ? valorEscuela('secundariaSel', 'secundariaOtra')
+      : valorEscuela('bachilleratoSel', 'escuelaProcedencia'));
 
   const payload = {
     tramite: E.tramite,
@@ -784,29 +855,33 @@ document.querySelectorAll('input').forEach(el => el.addEventListener('keydown', 
   if (e.key === 'Enter') { e.preventDefault(); $('btnSiguiente').click(); }
 }));
 
+const activo = (fila) => !/^no$/i.test(String(fila.ACTIVO || '').trim());
+
 function nombreSecundaria(s) {
   return String(s.NOMBRE_SECUNDARIA || s.NOMBRE || s.SECUNDARIA || Object.values(s)[0] || '').trim();
 }
 
-async function cargarCatalogos() {
+let cargandoCatalogos = null;
+function cargarCatalogos() {
+  if (!cargandoCatalogos) cargandoCatalogos = cargarCatalogos_().finally(() => { cargandoCatalogos = null; });
+  return cargandoCatalogos;
+}
+
+async function cargarCatalogos_() {
   try {
     const json = await (await fetch(`${APPS_SCRIPT_URL}?action=catalogos`)).json();
     if (!json.ok) return;
     catalogos.carreras = (json.carreras || [])
-      .filter(c => !/^no$/i.test(String(c.ACTIVO || '').trim()))
+      .filter(activo)
       .map(c => String(c.NOMBRE_CARRERA || '').trim().toUpperCase())
       .filter(Boolean);
     catalogos.semestresReinscripcion = Array.isArray(json.semestresReinscripcion) ? json.semestresReinscripcion : [];
-    catalogos.secundarias = (json.secundarias || []).map(nombreSecundaria).filter(Boolean);
+    catalogos.secundarias = (json.secundarias || []).filter(activo).map(nombreSecundaria).filter(Boolean);
+    catalogos.bachilleratos = (json.bachilleratos || []).filter(activo).map(b => ({
+      nombre: String(b.NOMBRE_ESCUELA || '').trim(),
+      subsistema: String(b.SUBSISTEMA || '').trim().toUpperCase()
+    })).filter(b => b.nombre);
     catalogos.cargado = true;
-
-    const dl = $('listaSecundarias');
-    dl.replaceChildren();
-    catalogos.secundarias.forEach(n => {
-      const op = document.createElement('option');
-      op.value = n;
-      dl.appendChild(op);
-    });
     if (pasosVisibles()[pasoActual].id === 'escuela') prepararPasoEscuela();
   } catch (err) {
     /* se muestra el aviso en el paso de especialidad */

@@ -3,6 +3,7 @@ const HOJAS_SISTEMA = {
   SALUD: 'SALUD_EMERGENCIAS',
   CITAS: 'CITAS_PREINSCRIPCION',
   SECUNDARIAS: 'CAT_SECUNDARIAS',
+  BACHILLERATOS: 'CAT_BACHILLERATOS',
   CARRERAS: 'CAT_CARRERAS',
   CONFIG_GENERAL: 'CONFIG_GENERAL',
   CONFIG_DOCS: 'CONFIG_DOCUMENTOS',
@@ -354,6 +355,7 @@ function doGet(e) {
         periodos: periodosVigentes_(),
         semestresReinscripcion: semestresReinscripcion_(),
         secundarias: leerCatalogoHoja_(HOJAS_SISTEMA.SECUNDARIAS),
+        bachilleratos: leerCatalogoHoja_(HOJAS_SISTEMA.BACHILLERATOS),
         carreras: leerCatalogoHoja_(HOJAS_SISTEMA.CARRERAS)
       });
     }

@@ -108,7 +108,7 @@ body {
 .field label { display: block; font-size: 0.88rem; font-weight: 600; margin-bottom: 4px; }
 .opc { font-weight: 400; color: #6b7280; }
 
-input {
+input, select {
   width: 100%;
   padding: 12px;
   border: 1px solid var(--gris-borde);
@@ -116,7 +116,7 @@ input {
   font-size: 1rem;
   background: var(--blanco);
 }
-input:focus { outline: 2px solid var(--dorado); border-color: var(--dorado); }
+input:focus, select:focus { outline: 2px solid var(--dorado); border-color: var(--dorado); }
 input.mayus, #curp { text-transform: uppercase; }
 #curp { font-size: 1.2rem; letter-spacing: 0.06em; }
 input[type="checkbox"] { width: 22px; height: 22px; padding: 0; flex: none; }
