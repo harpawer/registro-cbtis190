@@ -33,10 +33,10 @@ var PF = {
 function pf_datos_(a, tipo) {
   var G = cyc_general_(), P = periodosVigentes_();
   var reins = tipo === 'reinscripcion';
-  var periodo = reins ? P.reins : P.nuevo;
+  var periodo = reins ? P.reinscripcion.periodo : P.nuevoIngreso.periodo;
   var pp = partirPeriodo_(periodo);
   var semActual = parseInt(String(a.SEMESTRE_ACTUAL || '').replace(/[^0-9]/g, ''), 10) || 0;
-  var cicloIng = String(a.CICLO_INGRESO || '') || (reins ? '' : P.cicloNuevo);
+  var cicloIng = String(a.CICLO_INGRESO || '') || (reins ? '' : P.nuevoIngreso.ciclo);
   var y0 = parseInt(cicloIng, 10) || parseInt(pp.ciclo, 10) || new Date().getFullYear();
   return {
     reins: reins,
