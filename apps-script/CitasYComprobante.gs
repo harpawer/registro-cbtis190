@@ -185,7 +185,11 @@ function generarComprobante(curp, opciones) {
   doc.saveAndClose();
 
   var pdf = DriveApp.getFileById(doc.getId()).getAs('application/pdf').setName('COMPROBANTE_FICHA_' + ficha + '_' + curp + '.pdf');
-  var carpeta = cyc_carpeta_(), archivo = carpeta.createFile(pdf);
+  var carpeta = cyc_carpeta_();
+  // Si el aspirante reenvía el formulario, el comprobante anterior se manda a la papelera para no duplicarlo
+  var previos = carpeta.getFilesByName(pdf.getName());
+  while (previos.hasNext()) previos.next().setTrashed(true);
+  var archivo = carpeta.createFile(pdf);
   DriveApp.getFileById(doc.getId()).setTrashed(true);
 
   var envio = '';
