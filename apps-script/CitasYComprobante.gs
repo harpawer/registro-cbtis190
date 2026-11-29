@@ -154,7 +154,10 @@ function generarComprobante(curp, opciones) {
     p('', { a: 2 }); p(titulo, { b: true, sz: 11, a: nota ? 2 : 4 }); if (nota) p(nota, { sz: 8.5, col: '#555555', a: 4 });
     lista.forEach(function (d) {
       var cop = +d.COPIAS || 0, orig = /^s/i.test(String(d.ORIGINAL));
-      var como = [orig ? 'original' + (cop ? ' para cotejo' : '') : '', cop ? cop + (cop > 1 ? ' copias' : ' copia') : ''].filter(String).join(' y ');
+      // Las fotografías se entregan como piezas originales: no llevan copia ni cotejo
+      var esFoto = String(d.CLAVE_APP || '').trim().toLowerCase() === 'fotos' || /FOTOGRAF/.test(cyc_norm_(d.DOCUMENTO));
+      var como = esFoto ? (cop ? cop + (cop > 1 ? ' fotografías' : ' fotografía') : '')
+        : [orig ? 'original' + (cop ? ' para cotejo' : '') : '', cop ? cop + (cop > 1 ? ' copias' : ' copia') : ''].filter(String).join(' y ');
       var li = b.appendListItem(d.DOCUMENTO + (como ? ' — ' + como : '') + (/^no$/i.test(String(d.OBLIGATORIO)) ? ' (opcional)' : ''));
       li.setGlyphType(DocumentApp.GlyphType.HOLLOW_BULLET); li.editAsText().setBold(true).setFontSize(10); li.setSpacingAfter(1);
       if (d.ESPECIFICACIONES) { var e = b.appendListItem(String(d.ESPECIFICACIONES)); e.setNestingLevel(1).setGlyphType(DocumentApp.GlyphType.BULLET); e.editAsText().setBold(false).setFontSize(9).setForegroundColor('#444444'); e.setSpacingAfter(3); }
