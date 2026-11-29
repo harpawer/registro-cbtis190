@@ -3,282 +3,173 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Servicios Escolares CBTis No. 190 – Registro y Expediente</title>
+  <title>Preinscripción · CBTis No. 190</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header class="topbar no-print">
     <div class="container">
       <span class="badge">DGETI · CBTis No. 190</span>
-      <h1>Sistema Integral de Servicios Escolares</h1>
-      <p>Expediente escolar, datos médicos y de emergencia, requisitos y ficha imprimible</p>
+      <h1>Servicios Escolares</h1>
     </div>
   </header>
 
   <main class="container">
-    <section class="card no-print">
-      <h2>1. Precarga por CURP o Matrícula</h2>
-      <p class="hint">Si ya cuentas con registro previo o matrícula, búscalo para precargar tus datos y verificar tu estatus.</p>
-      <div class="row-inline">
-        <input type="text" id="busquedaClave" maxlength="18" placeholder="CURP (18 caracteres) o Matrícula / No. de Control" />
-        <button type="button" id="btnBuscar" class="btn btn-secondary">Buscar</button>
-      </div>
-      <div id="estadoBusqueda" class="status-box hidden"></div>
-    </section>
+    <div id="avance" class="avance no-print">
+      <div class="avance-barra"><div id="avanceRelleno"></div></div>
+      <span id="avanceTexto"></span>
+    </div>
 
-    <form id="formExpediente" class="card no-print" novalidate>
-      <h2>2. Tipo de Trámite y Semestre</h2>
+    <form id="formExpediente" class="card no-print" novalidate autocomplete="on">
 
-      <div class="grid-2">
+      <!-- 1. Trámite -->
+      <section class="paso" data-paso="tramite">
+        <h2>¿Qué trámite vas a hacer?</h2>
+        <div class="opciones opciones-grandes" data-grupo="tramite"></div>
+      </section>
+
+      <!-- 2. CURP -->
+      <section class="paso hidden" data-paso="curp">
+        <h2>Escribe la CURP del alumno</h2>
         <div class="field">
-          <label for="tramite">Tipo de trámite *</label>
-          <select id="tramite" name="tramite" required>
-            <option value="NUEVO_INGRESO">Nuevo Ingreso / Preinscripción</option>
-            <option value="REINSCRIPCION">Reinscripción</option>
-            <option value="REINGRESO">Reingreso</option>
-          </select>
+          <input type="text" id="curp" maxlength="18" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="18 letras y números" />
         </div>
+        <p id="curpEstado" class="nota hidden"></p>
+        <div id="alertaControlEscolar" class="status-box err hidden"></div>
+      </section>
 
-        <div class="field">
-          <label for="matricula">Matrícula / No. de Control (si aplica)</label>
-          <input type="text" id="matricula" name="matricula" placeholder="Ej. 25330051900123" />
+      <!-- 3. Nombre -->
+      <section class="paso hidden" data-paso="nombre">
+        <h2>Nombre del alumno</h2>
+        <div class="grid-3">
+          <div class="field"><label for="apellidoPaterno">Primer apellido</label><input type="text" id="apellidoPaterno" class="mayus" autocomplete="off" /></div>
+          <div class="field"><label for="apellidoMaterno">Segundo apellido <span class="opc">(si tiene)</span></label><input type="text" id="apellidoMaterno" class="mayus" autocomplete="off" /></div>
+          <div class="field"><label for="nombres">Nombre(s)</label><input type="text" id="nombres" class="mayus" autocomplete="off" /></div>
         </div>
-      </div>
-
-      <div id="bloqueSemestreReingreso" class="subpanel hidden">
-        <label class="sublabel">Semestre(s) al que te vas a inscribir (opción múltiple) *</label>
-        <div class="checkbox-grid">
-          <label class="chk-item"><input type="checkbox" name="semReingreso" value="1°" /> 1° Semestre</label>
-          <label class="chk-item"><input type="checkbox" name="semReingreso" value="2°" /> 2° Semestre</label>
-          <label class="chk-item"><input type="checkbox" name="semReingreso" value="3°" /> 3° Semestre</label>
-          <label class="chk-item"><input type="checkbox" name="semReingreso" value="4°" /> 4° Semestre</label>
-          <label class="chk-item"><input type="checkbox" name="semReingreso" value="5°" /> 5° Semestre</label>
-          <label class="chk-item"><input type="checkbox" name="semReingreso" value="6°" /> 6° Semestre</label>
-        </div>
-
-        <div class="grid-2" style="margin-top: 10px;">
-          <div class="field">
-            <label for="materiasAdeudadas">Materias adeudadas</label>
-            <input type="number" id="materiasAdeudadas" name="materiasAdeudadas" min="0" max="30" value="0" />
-          </div>
-          <div class="field">
-            <label for="bajaTemporal">¿Cuentas con baja temporal?</label>
-            <select id="bajaTemporal" name="bajaTemporal">
-              <option value="NO">No</option>
-              <option value="SI">Sí</option>
-            </select>
+        <div id="alertaCurpBox" class="alert-box hidden">
+          <p id="alertaCurpTexto"></p>
+          <div class="alert-actions">
+            <button type="button" id="btnIntercambiarApellidos" class="btn btn-warning hidden">Intercambiar apellidos</button>
+            <button type="button" id="btnIntercambiarNombres" class="btn btn-warning hidden">Invertir nombres</button>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div id="bloqueSemestreReinscripcion" class="subpanel hidden">
-        <div class="field">
-          <label for="semReinscripcion">Semestre a inscribir *</label>
-          <select id="semReinscripcion" name="semReinscripcion">
-            <option value="2°">Solo 2° Semestre</option>
-          </select>
+      <!-- 4. Escuela -->
+      <section class="paso hidden" data-paso="escuela">
+        <h2>Especialidad</h2>
+        <div class="opciones" data-grupo="carrera"></div>
+        <p id="carrerasError" class="nota err hidden"></p>
+
+        <div id="bloqueSemestre" class="bloque hidden">
+          <h3 id="tituloSemestre">Semestre</h3>
+          <div class="opciones opciones-chicas" data-grupo="semestres"></div>
+          <p id="semestresError" class="nota err hidden"></p>
         </div>
-      </div>
 
-      <div id="bloqueProcedencia" class="subpanel hidden">
+        <div id="bloqueSecundaria" class="bloque hidden">
+          <h3><label for="secundaria">Secundaria de la que vienes</label></h3>
+          <input type="text" id="secundaria" class="mayus" list="listaSecundarias" autocomplete="off" placeholder="Empieza a escribir y elige" />
+          <datalist id="listaSecundarias"></datalist>
+        </div>
+
+        <div id="bloqueProcedencia" class="bloque hidden">
+          <h3>Escuela de procedencia</h3>
+          <div class="opciones opciones-chicas" data-grupo="tipoProcedencia"></div>
+          <input type="text" id="escuelaProcedencia" class="mayus espacio-arriba" autocomplete="off" placeholder="Nombre de la escuela" />
+        </div>
+      </section>
+
+      <!-- 5. Contacto -->
+      <section class="paso hidden" data-paso="contacto">
+        <h2>Contacto</h2>
         <div class="grid-2">
-          <div class="field">
-            <label for="escuelaProcedencia">Escuela de procedencia *</label>
-            <input type="text" id="escuelaProcedencia" name="escuelaProcedencia" placeholder="Nombre de la escuela de procedencia" />
+          <div class="field"><label for="telAlumno">Celular del alumno</label><input type="tel" id="telAlumno" class="tel" inputmode="numeric" maxlength="10" placeholder="10 dígitos" /></div>
+          <div class="field"><label for="correoAlumno">Correo del alumno</label><input type="email" id="correoAlumno" inputmode="email" autocapitalize="off" placeholder="nombre@correo.com" /></div>
+        </div>
+
+        <h3>Madre, padre o tutor</h3>
+        <div class="opciones opciones-chicas" data-grupo="parentescoTutor"></div>
+        <div class="grid-2 espacio-arriba">
+          <div class="field"><label for="nombreTutor">Nombre completo</label><input type="text" id="nombreTutor" class="mayus" autocomplete="off" /></div>
+          <div class="field"><label for="telTutor">Teléfono</label><input type="tel" id="telTutor" class="tel" inputmode="numeric" maxlength="10" placeholder="10 dígitos" /></div>
+        </div>
+
+        <details class="mas">
+          <summary>Agregar otro contacto</summary>
+          <div class="grid-3">
+            <div class="field"><label for="correoTutor">Correo del tutor</label><input type="email" id="correoTutor" inputmode="email" autocapitalize="off" /></div>
+            <div class="field"><label for="contactoEmerg2Nombre">Otro contacto de emergencia</label><input type="text" id="contactoEmerg2Nombre" class="mayus" autocomplete="off" placeholder="Nombre" /></div>
+            <div class="field"><label for="contactoEmerg2Tel">Su teléfono</label><input type="tel" id="contactoEmerg2Tel" class="tel" inputmode="numeric" maxlength="10" placeholder="10 dígitos" /></div>
           </div>
-          <div class="field">
-            <label for="tipoProcedencia">Tipo de subsistema / procedencia *</label>
-            <select id="tipoProcedencia" name="tipoProcedencia">
-              <option value="DGETI">DGETI (CBTis / CETis)</option>
-              <option value="ESTATAL">Escuela Estatal</option>
-              <option value="OTRO_SUBSISTEMA">Otro Subsistema (CONALEP, COBAEV, Bachillerato General, etc.)</option>
-            </select>
+        </details>
+      </section>
+
+      <!-- 6. Salud -->
+      <section class="paso hidden" data-paso="salud">
+        <h2>Salud</h2>
+        <h3>Tipo de sangre</h3>
+        <div class="opciones opciones-chicas" data-grupo="tipoSangre"></div>
+        <h3>Servicio médico</h3>
+        <div class="opciones opciones-chicas" data-grupo="institucionSalud"></div>
+
+        <div id="preguntasSalud"></div>
+
+        <details class="mas">
+          <summary>Más datos (opcional)</summary>
+          <div class="grid-2">
+            <div class="field"><label for="noAfiliacion">Número de afiliación o NSS</label><input type="text" id="noAfiliacion" inputmode="numeric" autocomplete="off" /></div>
+            <div class="field"><label for="hospitalAlterno">Hospital donde prefieren atenderlo</label><input type="text" id="hospitalAlterno" class="mayus" autocomplete="off" /></div>
           </div>
-        </div>
-        <p id="notaCurpExistente" class="hint hidden">CURP detectada en la base de datos del plantel: no es necesario capturar escuela de procedencia si ya consta en tu expediente.</p>
-      </div>
+        </details>
+      </section>
 
-      <div id="alertaControlEscolar" class="status-box err hidden"></div>
+      <!-- 7. Cita -->
+      <section class="paso hidden" data-paso="cita">
+        <h2>Elige día para entregar documentos</h2>
+        <div class="opciones opciones-chicas" data-grupo="citaFecha"></div>
+        <div id="bloqueHorario" class="bloque hidden">
+          <h3>Horario</h3>
+          <div class="opciones opciones-chicas" data-grupo="citaHorario"></div>
+        </div>
+      </section>
 
-      <h2>3. Datos del Alumno y Concordancia con CURP</h2>
-      <div class="grid-2">
-        <div class="field">
-          <label for="curp">CURP (18 caracteres) *</label>
-          <input type="text" id="curp" name="curp" maxlength="18" required placeholder="18 caracteres" />
-        </div>
-        <div class="field">
-          <label for="carreraAsignada">Especialidad / Carrera *</label>
-          <select id="carreraAsignada" name="carreraAsignada" required>
-            <option value="PROGRAMACIÓN">Programación</option>
-            <option value="ENFERMERÍA GENERAL">Enfermería General</option>
-            <option value="INTELIGENCIA ARTIFICIAL">Inteligencia Artificial</option>
-            <option value="CIBERSEGURIDAD">Ciberseguridad</option>
-            <option value="ADMINISTRACIÓN DE RECURSOS HUMANOS">Administración de Recursos Humanos</option>
-            <option value="CONTABILIDAD">Contabilidad</option>
-            <option value="COMERCIO INTERNACIONAL Y ADUANAS">Comercio Internacional y Aduanas</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="grid-3">
-        <div class="field">
-          <label for="apellidoPaterno">Primer Apellido *</label>
-          <input type="text" id="apellidoPaterno" name="apellidoPaterno" required />
-        </div>
-        <div class="field">
-          <label for="apellidoMaterno">Segundo Apellido</label>
-          <input type="text" id="apellidoMaterno" name="apellidoMaterno" placeholder="Opcional si solo tiene uno" />
-        </div>
-        <div class="field">
-          <label for="nombres">Nombre(s) *</label>
-          <input type="text" id="nombres" name="nombres" required />
-        </div>
-      </div>
-
-      <div id="alertaCurpBox" class="alert-box hidden">
-        <p id="alertaCurpTexto"></p>
-        <div class="alert-actions">
-          <button type="button" id="btnIntercambiarApellidos" class="btn btn-warning hidden">Intercambiar Apellidos</button>
-          <button type="button" id="btnIntercambiarNombres" class="btn btn-warning hidden">Invertir Nombres</button>
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <div class="field">
-          <label for="correoAlumno">Correo electrónico del alumno *</label>
-          <input type="email" id="correoAlumno" name="correoAlumno" required placeholder="alumno@correo.com" />
-        </div>
-        <div class="field">
-          <label for="telAlumno">Teléfono celular del alumno (10 dígitos) *</label>
-          <input type="tel" id="telAlumno" name="telAlumno" maxlength="10" required placeholder="2291234567" />
-        </div>
-      </div>
-
-      <h2>4. Padre, Madre o Tutor (y Contacto de Emergencia)</h2>
-      <div class="grid-3">
-        <div class="field">
-          <label for="nombreTutor">Nombre completo del tutor *</label>
-          <input type="text" id="nombreTutor" name="nombreTutor" required />
-        </div>
-        <div class="field">
-          <label for="parentescoTutor">Parentesco *</label>
-          <select id="parentescoTutor" name="parentescoTutor" required>
-            <option value="MADRE">Madre</option>
-            <option value="PADRE">Padre</option>
-            <option value="TUTOR">Tutor(a) legal</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="telTutor">Teléfono del tutor (10 dígitos) *</label>
-          <input type="tel" id="telTutor" name="telTutor" maxlength="10" required placeholder="2291234567" />
-        </div>
-      </div>
-
-      <div class="grid-3">
-        <div class="field">
-          <label for="correoTutor">Correo del tutor (opcional)</label>
-          <input type="email" id="correoTutor" name="correoTutor" placeholder="Opcional" />
-        </div>
-        <div class="field">
-          <label for="contactoEmerg2Nombre">Contacto emergencia adicional</label>
-          <input type="text" id="contactoEmerg2Nombre" name="contactoEmerg2Nombre" placeholder="Nombre completo" />
-        </div>
-        <div class="field">
-          <label for="contactoEmerg2Tel">Tel. emergencia adicional (10 dígitos)</label>
-          <input type="tel" id="contactoEmerg2Tel" name="contactoEmerg2Tel" maxlength="10" placeholder="2291234567" />
-        </div>
-      </div>
-
-      <h2>5. Datos Médicos y Completar Expediente</h2>
-      <div class="grid-3">
-        <div class="field">
-          <label for="tipoSangre">Tipo de sangre *</label>
-          <select id="tipoSangre" name="tipoSangre" required>
-            <option value="DESCONOCIDO">Desconocido</option>
-            <option value="O+">O+</option>
-            <option value="O-">O-</option>
-            <option value="A+">A+</option>
-            <option value="A-">A-</option>
-            <option value="B+">B+</option>
-            <option value="B-">B-</option>
-            <option value="AB+">AB+</option>
-            <option value="AB-">AB-</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="institucionSalud">Institución médica *</label>
-          <select id="institucionSalud" name="institucionSalud" required>
-            <option value="IMSS-BIENESTAR">IMSS-Bienestar / Seguro Facultativo</option>
-            <option value="IMSS">IMSS</option>
-            <option value="ISSSTE">ISSSTE</option>
-            <option value="PEMEX / SEDENA / SEMAR">PEMEX / SEDENA / SEMAR</option>
-            <option value="NINGUNA">Ninguna</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="noAfiliacion">No. de afiliación / NSS</label>
-          <input type="text" id="noAfiliacion" name="noAfiliacion" placeholder="NO TIENE o número" />
-        </div>
-      </div>
-
-      <div class="grid-3">
-        <div class="field">
-          <label for="alergias">Alergias</label>
-          <input type="text" id="alergias" name="alergias" value="NINGUNA" />
-        </div>
-        <div class="field">
-          <label for="enfermedadesCronicas">Enfermedades crónicas</label>
-          <input type="text" id="enfermedadesCronicas" name="enfermedadesCronicas" value="NINGUNA" />
-        </div>
-        <div class="field">
-          <label for="medicamentosUsoRegular">Medicamentos de uso regular</label>
-          <input type="text" id="medicamentosUsoRegular" name="medicamentosUsoRegular" value="NINGUNO" />
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <div class="field">
-          <label for="restriccionesMedicas">Restricciones médicas / discapacidad</label>
-          <input type="text" id="restriccionesMedicas" name="restriccionesMedicas" value="NINGUNA" />
-        </div>
-        <div class="field">
-          <label for="hospitalAlterno">Hospital de atención alterna</label>
-          <input type="text" id="hospitalAlterno" name="hospitalAlterno" value="NINGUNO" />
-        </div>
-      </div>
-
-      <div class="consent-box">
-        <label class="checkbox-label">
-          <input type="checkbox" id="aceptoPrivacidad" required />
-          <span>Acepto el tratamiento de datos personales y médicos conforme al Aviso de Privacidad del CBTis No. 190 para integración de expediente y atención de emergencias.</span>
+      <!-- 8. Revisar -->
+      <section class="paso hidden" data-paso="revisar">
+        <h2>Revisa y envía</h2>
+        <dl id="resumen" class="resumen"></dl>
+        <label class="checkbox-label consent-box">
+          <input type="checkbox" id="aceptoPrivacidad" />
+          <span>Acepto el Aviso de Privacidad del CBTis No. 190 para el expediente y la atención de emergencias.</span>
         </label>
-      </div>
+      </section>
 
-      <div class="actions-bar">
-        <button type="submit" id="btnGuardar" class="btn btn-primary">Guardar Expediente y Datos Médicos</button>
-        <button type="button" id="btnVerFichaPrevia" class="btn btn-secondary">Descargar / Imprimir Ficha y Requisitos</button>
-      </div>
+      <p id="pasoError" class="status-box err hidden" role="alert"></p>
 
-      <div id="mensajeFinal" class="status-box hidden"></div>
+      <div class="nav-pasos">
+        <button type="button" id="btnAtras" class="btn btn-secundario hidden">Atrás</button>
+        <button type="submit" id="btnSiguiente" class="btn btn-primary">Siguiente</button>
+      </div>
     </form>
 
-    <section id="panelComprobante" class="card ficha-box">
+    <section id="panelFinal" class="card ficha-box hidden">
       <div class="ficha-header">
         <div>
           <span class="badge">CBTis No. 190 · SERVICIOS ESCOLARES</span>
-          <h2>Ficha de Registro, Datos Médicos y Documentos Necesarios</h2>
+          <h2>¡Listo! Tu número de ficha es <span id="noFicha"></span></h2>
         </div>
-        <button type="button" id="btnImprimirFicha" class="btn btn-primary no-print">Descargar / Imprimir Ficha</button>
+      </div>
+      <p id="mensajeFinal" class="nota"></p>
+      <p id="citaFinal" class="nota hidden"></p>
+
+      <div class="nav-pasos no-print">
+        <a id="btnPdf" class="btn btn-primary hidden" download>Descargar comprobante (PDF)</a>
+        <button type="button" id="btnImprimir" class="btn btn-secundario">Imprimir</button>
       </div>
 
-      <div id="resumenFicha" class="ficha-grid"></div>
-
-      <h3>Documentos y Formatos Requeridos para Entrega</h3>
+      <h3>Trae estos documentos</h3>
       <div id="listaDocumentos" class="docs-list"></div>
-
-      <p class="hint" style="margin-top: 12px;">
-        <strong>Indicaciones:</strong> Acude con tu madre, padre o tutor a la Ventanilla de Servicios Escolares del CBTis No. 190 con los documentos ordenados según esta lista.
-      </p>
+      <p class="nota">Acude con tu madre, padre o tutor a la Ventanilla de Servicios Escolares.</p>
     </section>
   </main>
 

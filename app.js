@@ -1,9 +1,5 @@
 const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxm0W_lNP1fyDmFTKxpNKuZxxU1z7ucfEnVakoqu9V-P597MuCNiZJwSYlKc4aSBHfR/exec';
 
-let curpExisteEnBD = false;
-let registroPrecargado = null;
-let ultimoComprobante = null;
-
 function normalizarTextoCURP(texto) {
   return String(texto || '')
     .trim()
@@ -108,408 +104,726 @@ function evaluarConcordanciaCURP(curp, apellidoPaterno, apellidoMaterno, nombres
   };
 }
 
-const elTramite = document.getElementById('tramite');
-const elCurp = document.getElementById('curp');
-const elPat = document.getElementById('apellidoPaterno');
-const elMat = document.getElementById('apellidoMaterno');
-const elNom = document.getElementById('nombres');
-const elTipoProc = document.getElementById('tipoProcedencia');
-const elEscProc = document.getElementById('escuelaProcedencia');
-const elCarrera = document.getElementById('carreraAsignada');
+/* ================== Estado y utilidades ================== */
 
-function obtenerSemestresSeleccionados() {
-  const t = elTramite.value;
-  if (t === 'REINGRESO') {
-    return Array.from(document.querySelectorAll('input[name="semReingreso"]:checked')).map(c => c.value);
-  }
-  if (t === 'REINSCRIPCION') {
-    return ['2°'];
-  }
-  return ['1°'];
-}
+const $ = (id) => document.getElementById(id);
 
-function verificarRegularidadReingresoUI() {
-  const alertaCE = document.getElementById('alertaControlEscolar');
-  if (elTramite.value !== 'REINGRESO') {
-    alertaCE.classList.add('hidden');
-    alertaCE.textContent = '';
-    return true;
-  }
+const E = {
+  tramite: '',
+  carrera: '',
+  semestres: [],
+  tipoProcedencia: '',
+  parentescoTutor: '',
+  tipoSangre: '',
+  institucionSalud: '',
+  citaFecha: '',
+  citaHorario: '',
+  salud: {} // clave → { tiene: true/false, detalle: '' }
+};
 
-  const materias = Number(document.getElementById('materiasAdeudadas').value || 0);
-  const bajaTemp = document.getElementById('bajaTemporal').value === 'SI';
+let catalogos = { carreras: [], secundarias: [], semestresReinscripcion: [], cargado: false };
+let agenda = []; // [{fecha, etiqueta, horarios:[{horario, libres}]}]
+let curpExisteEnBD = false;
+let registroPrecargado = null;
+let ultimaCurpBuscada = '';
 
-  const estatusPrevio = registroPrecargado
-    ? `${registroPrecargado.ESTATUS_VALIDACION || ''} ${registroPrecargado.ESTATUS_DOCUMENTACION || ''}`.toUpperCase()
-    : '';
-  const bajaEnBD = estatusPrevio.includes('BAJA TEMPORAL');
+const TRAMITES = [
+  { valor: 'NUEVO_INGRESO', texto: 'Nuevo ingreso', sub: 'Entro a 1er semestre' },
+  { valor: 'REINSCRIPCION', texto: 'Reinscripción', sub: 'Ya estudio aquí' },
+  { valor: 'REINGRESO', texto: 'Reingreso', sub: 'Regreso después de una baja' }
+];
+const PROCEDENCIAS = [
+  { valor: 'DGETI', texto: 'CBTis / CETis (DGETI)' },
+  { valor: 'ESTATAL', texto: 'Escuela estatal' },
+  { valor: 'OTRO_SUBSISTEMA', texto: 'Otro (CONALEP, COBAEV…)' }
+];
+const PARENTESCOS = [
+  { valor: 'MADRE', texto: 'Madre' },
+  { valor: 'PADRE', texto: 'Padre' },
+  { valor: 'TUTOR', texto: 'Tutor(a)' }
+];
+const SANGRE = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'].map(v => ({ valor: v, texto: v }))
+  .concat([{ valor: 'DESCONOCIDO', texto: 'No sé' }]);
+const INSTITUCIONES = [
+  { valor: 'IMSS-BIENESTAR', texto: 'IMSS-Bienestar' },
+  { valor: 'IMSS', texto: 'IMSS' },
+  { valor: 'ISSSTE', texto: 'ISSSTE' },
+  { valor: 'PEMEX / SEDENA / SEMAR', texto: 'PEMEX / SEDENA / SEMAR' },
+  { valor: 'NINGUNA', texto: 'Ninguno' }
+];
+const PREGUNTAS_SALUD = [
+  { clave: 'alergias', pregunta: '¿Tiene alguna alergia?', placeholder: '¿A qué?', ninguna: 'NINGUNA' },
+  { clave: 'enfermedadesCronicas', pregunta: '¿Tiene alguna enfermedad crónica?', placeholder: '¿Cuál?', ninguna: 'NINGUNA' },
+  { clave: 'medicamentosUsoRegular', pregunta: '¿Toma algún medicamento diario?', placeholder: '¿Cuál?', ninguna: 'NINGUNO' },
+  { clave: 'restriccionesMedicas', pregunta: '¿Tiene alguna discapacidad o restricción médica?', placeholder: '¿Cuál?', ninguna: 'NINGUNA' }
+];
 
-  if (bajaTemp || bajaEnBD || materias > 4) {
-    const razones = [];
-    if (bajaTemp || bajaEnBD) razones.push('baja temporal');
-    if (materias > 4) razones.push(`${materias} materias adeudadas (máximo 4)`);
+const CURP_REGEX = /^[A-Z][AEIOUX][A-Z]{2}\d{6}[HMX][A-Z]{2}[B-DF-HJ-NP-TV-Z]{3}[A-Z\d]\d$/;
+const TEL_REGEX = /^\d{10}$/;
+const CORREO_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-    alertaCE.textContent = `Atención: tu situación (${razones.join(' y ')}) requiere trámite presencial en la Oficina de Control Escolar. Acude directamente a Control Escolar para revisión de tu expediente.`;
-    alertaCE.classList.remove('hidden');
-    return false;
-  }
+function mayus(v) { return String(v || '').trim().replace(/\s+/g, ' ').toUpperCase(); }
+function val(id) { return $(id).value.trim(); }
+function mostrar(el, si) { el.classList.toggle('hidden', !si); }
+function esReins() { return E.tramite === 'REINSCRIPCION' || E.tramite === 'REINGRESO'; }
 
-  alertaCE.classList.add('hidden');
-  alertaCE.textContent = '';
-  return true;
-}
+/* ================== Botones de opción ================== */
 
-function actualizarReglasTramiteYDocumentos() {
-  const t = elTramite.value;
-  const bloqueReing = document.getElementById('bloqueSemestreReingreso');
-  const bloqueReinsc = document.getElementById('bloqueSemestreReinscripcion');
-  const bloqueProc = document.getElementById('bloqueProcedencia');
-  const notaExistente = document.getElementById('notaCurpExistente');
-
-  bloqueReing.classList.toggle('hidden', t !== 'REINGRESO');
-  bloqueReinsc.classList.toggle('hidden', t !== 'REINSCRIPCION');
-
-  const esReinscOReing = (t === 'REINSCRIPCION' || t === 'REINGRESO');
-  bloqueProc.classList.toggle('hidden', !esReinscOReing);
-
-  if (esReinscOReing) {
-    if (curpExisteEnBD) {
-      elEscProc.disabled = true;
-      elEscProc.required = false;
-      notaExistente.classList.remove('hidden');
-    } else {
-      elEscProc.disabled = false;
-      elEscProc.required = true;
-      notaExistente.classList.add('hidden');
+/**
+ * Dibuja un grupo de botones de opción. Los textos se insertan con textContent.
+ * multiple=true permite elegir varios (se guarda un arreglo en E[grupo]).
+ */
+function dibujarOpciones(grupo, opciones, { multiple = false, alCambiar } = {}) {
+  const cont = document.querySelector(`[data-grupo="${grupo}"]`);
+  cont.replaceChildren();
+  cont.setAttribute('role', multiple ? 'group' : 'radiogroup');
+  opciones.forEach(op => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'opcion';
+    b.dataset.valor = op.valor;
+    b.setAttribute('role', multiple ? 'checkbox' : 'radio');
+    const t = document.createElement('span');
+    t.className = 'opcion-texto';
+    t.textContent = op.texto;
+    b.appendChild(t);
+    if (op.sub) {
+      const s = document.createElement('span');
+      s.className = 'opcion-sub';
+      s.textContent = op.sub;
+      b.appendChild(s);
     }
-  } else {
-    elEscProc.disabled = false;
-    elEscProc.required = false;
-    notaExistente.classList.add('hidden');
-  }
-
-  verificarRegularidadReingresoUI();
-  renderizarDocumentosLocales();
-}
-
-function obtenerDocumentosCalculados() {
-  const t = elTramite.value;
-  const tipoProc = elTipoProc.value;
-  const carrera = elCarrera.value;
-
-  const docs = [
-    { documento: 'Acta de nacimiento', original: 'Sí', copias: '2', especificaciones: 'Legible y sin tachaduras.' },
-    { documento: 'CURP actualizada', original: 'No', copias: '2', especificaciones: 'Impresión reciente.' },
-    { documento: 'Comprobante de domicilio', original: 'No', copias: '1', especificaciones: 'No mayor a 3 meses.' },
-    { documento: 'Fotografías tamaño infantil', original: 'Sí', copias: '4', especificaciones: 'Recientes, de frente, fondo blanco.' },
-    { documento: 'INE del padre, madre o tutor', original: 'No', copias: '2', especificaciones: 'Por ambos lados en una sola hoja.' },
-    { documento: 'Constancia NSS (IMSS)', original: 'No', copias: '2', especificaciones: 'Número de Seguridad Social vigente.' },
-    { documento: 'Certificado médico', original: 'Sí', copias: '0', especificaciones: 'Expedido por institución de salud con tipo de sangre.' }
-  ];
-
-  if (t === 'NUEVO_INGRESO') {
-    docs.splice(2, 0, {
-      documento: 'Certificado de secundaria o constancia de terminación con calificaciones',
-      original: 'Sí',
-      copias: '2',
-      especificaciones: 'Requisito de conclusión de secundaria.'
+    b.addEventListener('click', () => {
+      if (multiple) {
+        const lista = new Set(E[grupo]);
+        lista.has(op.valor) ? lista.delete(op.valor) : lista.add(op.valor);
+        E[grupo] = opciones.map(o => o.valor).filter(v => lista.has(v));
+      } else {
+        E[grupo] = op.valor;
+      }
+      marcarOpciones(grupo);
+      ocultarError();
+      if (alCambiar) alCambiar(op.valor);
     });
-  }
-
-  if (t === 'REINGRESO') {
-    docs.unshift({
-      documento: 'Historial académico original',
-      original: 'Sí',
-      copias: '1',
-      especificaciones: 'Obligatorio para reingreso.'
-    });
-  }
-
-  if ((t === 'REINSCRIPCION' || t === 'REINGRESO') && !curpExisteEnBD && (tipoProc === 'ESTATAL' || tipoProc === 'OTRO_SUBSISTEMA')) {
-    docs.unshift({
-      documento: 'Convalidación de estudios',
-      original: 'Sí',
-      copias: '1',
-      especificaciones: 'Obligatoria al provenir de escuela estatal o de otro subsistema.'
-    });
-  }
-
-  if (carrera === 'ENFERMERÍA GENERAL') {
-    docs.push({
-      documento: 'Acuerdo general de la especialidad de Enfermería',
-      original: 'Sí',
-      copias: '1',
-      especificaciones: 'Formato firmado de la especialidad.'
-    });
-  }
-
-  return docs;
+    cont.appendChild(b);
+  });
+  marcarOpciones(grupo);
 }
 
-function renderizarDocumentosLocales(listaDesdeServidor) {
-  const docs = Array.isArray(listaDesdeServidor) && listaDesdeServidor.length ? listaDesdeServidor : obtenerDocumentosCalculados();
-  const cont = document.getElementById('listaDocumentos');
-  cont.innerHTML = docs.map(d => `
-    <div class="doc-item">
-      <div class="doc-item-top">
-        <span>${d.documento}</span>
-        <span class="doc-meta">Original: ${d.original || 'No'} · Copias: ${d.copias || '0'}</span>
-      </div>
-      ${d.especificaciones ? `<div class="doc-esp">${d.especificaciones}</div>` : ''}
-    </div>
-  `).join('');
+function marcarOpciones(grupo) {
+  const actual = E[grupo];
+  document.querySelectorAll(`[data-grupo="${grupo}"] .opcion`).forEach(b => {
+    const sel = Array.isArray(actual) ? actual.includes(b.dataset.valor) : actual === b.dataset.valor;
+    b.classList.toggle('activa', sel);
+    b.setAttribute('aria-checked', sel ? 'true' : 'false');
+  });
 }
 
-function actualizarFichaResumen(datosExtra) {
-  const nombreOficial = [elPat.value, elMat.value, elNom.value].filter(Boolean).join(' ').trim().toUpperCase() || 'SIN CAPTURAR';
-  const semestres = obtenerSemestresSeleccionados().join(', ') || 'No especificado';
-  const info = {
-    Folio: (datosExtra && datosExtra.folio) || 'PENDIENTE DE GUARDAR',
-    CURP: elCurp.value.trim().toUpperCase() || 'SIN CAPTURAR',
-    Alumno: nombreOficial,
-    Trámite: elTramite.options[elTramite.selectedIndex].text,
-    Semestre: semestres,
-    Especialidad: elCarrera.value,
-    Procedencia: curpExisteEnBD ? 'Registrado en BD del plantel' : (elEscProc.value.trim().toUpperCase() || 'No aplica'),
-    'Tipo de sangre': document.getElementById('tipoSangre').value,
-    Alergias: document.getElementById('alergias').value.trim().toUpperCase() || 'NINGUNA',
-    Tutor: `${document.getElementById('nombreTutor').value.trim().toUpperCase() || 'SIN CAPTURAR'} (${document.getElementById('telTutor').value.trim() || 'Sin tel.'})`
-  };
+/* ================== Pasos ================== */
 
-  document.getElementById('resumenFicha').innerHTML = Object.entries(info)
-    .map(([k, v]) => `<div><strong>${k}:</strong> ${v}</div>`)
-    .join('');
+const PASOS = [
+  { id: 'tramite', validar: () => E.tramite ? '' : 'Elige un trámite.' },
+  { id: 'curp', validar: validarPasoCurp },
+  { id: 'nombre', validar: validarPasoNombre },
+  { id: 'escuela', validar: validarPasoEscuela },
+  { id: 'contacto', validar: validarPasoContacto },
+  { id: 'salud', validar: validarPasoSalud },
+  { id: 'cita', visible: () => agenda.length > 0, validar: () => (E.citaFecha && E.citaHorario) ? '' : 'Elige día y horario.' },
+  { id: 'revisar', validar: () => $('aceptoPrivacidad').checked ? '' : 'Marca la casilla del Aviso de Privacidad para enviar.' }
+];
+
+let pasoActual = 0;
+
+function pasosVisibles() { return PASOS.filter(p => !p.visible || p.visible()); }
+
+function irAPaso(indice) {
+  const visibles = pasosVisibles();
+  pasoActual = Math.max(0, Math.min(indice, visibles.length - 1));
+  const paso = visibles[pasoActual];
+
+  document.querySelectorAll('.paso').forEach(s => mostrar(s, s.dataset.paso === paso.id));
+  ocultarError();
+  mostrar($('btnAtras'), pasoActual > 0);
+  $('btnSiguiente').textContent = paso.id === 'revisar' ? 'Enviar' : 'Siguiente';
+
+  actualizarAvance();
+
+  if (paso.id === 'escuela') prepararPasoEscuela();
+  if (paso.id === 'nombre') actualizarValidacionCURP();
+  if (paso.id === 'revisar') dibujarResumen();
+
+  const seccion = document.querySelector(`.paso[data-paso="${paso.id}"]`);
+  const primero = seccion.querySelector('input:not([type="checkbox"]), .opcion');
+  if (primero && window.innerWidth > 700) primero.focus({ preventScroll: true });
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function actualizarValidacionCURP() {
-  elCurp.value = elCurp.value.toUpperCase().replace(/\s+/g, '');
-  const res = evaluarConcordanciaCURP(elCurp.value, elPat.value, elMat.value, elNom.value);
-  const box = document.getElementById('alertaCurpBox');
-  const txt = document.getElementById('alertaCurpTexto');
-  const btnAp = document.getElementById('btnIntercambiarApellidos');
-  const btnNm = document.getElementById('btnIntercambiarNombres');
-
-  if (!res.mostrar) {
-    box.classList.add('hidden');
-    return;
-  }
-
-  box.classList.remove('hidden');
-  box.classList.toggle('ok', Boolean(res.esOk));
-  txt.textContent = res.mensaje;
-  btnAp.classList.toggle('hidden', !res.btnApellidos);
-  btnNm.classList.toggle('hidden', !res.btnNombres);
+function actualizarAvance() {
+  const total = pasosVisibles().length;
+  $('avanceTexto').textContent = `Paso ${pasoActual + 1} de ${total}`;
+  $('avanceRelleno').style.width = `${Math.round(((pasoActual + 1) / total) * 100)}%`;
 }
 
-[elCurp, elPat, elMat, elNom].forEach(el => el.addEventListener('input', () => {
-  actualizarValidacionCURP();
-  actualizarFichaResumen();
-}));
+function mostrarError(texto) {
+  const el = $('pasoError');
+  el.textContent = texto;
+  mostrar(el, true);
+}
+function ocultarError() { mostrar($('pasoError'), false); }
 
-[elTramite, elTipoProc, elCarrera, elEscProc].forEach(el => el.addEventListener('change', () => {
-  actualizarReglasTramiteYDocumentos();
-  actualizarFichaResumen();
-}));
-
-document.getElementById('materiasAdeudadas').addEventListener('input', verificarRegularidadReingresoUI);
-document.getElementById('bajaTemporal').addEventListener('change', verificarRegularidadReingresoUI);
-
-document.querySelectorAll('input[name="semReingreso"]').forEach(chk => {
-  chk.addEventListener('change', actualizarFichaResumen);
+$('formExpediente').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const paso = pasosVisibles()[pasoActual];
+  const error = await paso.validar();
+  if (error) { mostrarError(error); return; }
+  if (paso.id === 'revisar') { enviar(); return; }
+  irAPaso(pasoActual + 1);
 });
 
-document.getElementById('btnIntercambiarApellidos').addEventListener('click', () => {
+$('btnAtras').addEventListener('click', () => irAPaso(pasoActual - 1));
+
+/* ================== Paso: trámite ================== */
+
+dibujarOpciones('tramite', TRAMITES, {
+  alCambiar: () => {
+    E.semestres = [];
+    E.tipoProcedencia = '';
+    setTimeout(() => irAPaso(1), 150); // una sola elección: avanza solo
+  }
+});
+
+/* ================== Paso: CURP ================== */
+
+const elCurp = $('curp');
+const elPat = $('apellidoPaterno');
+const elMat = $('apellidoMaterno');
+const elNom = $('nombres');
+
+elCurp.addEventListener('input', () => {
+  elCurp.value = elCurp.value.toUpperCase().replace(/[^A-Z0-9Ñ]/g, '').replace(/Ñ/g, 'X');
+  ocultarError();
+  const nota = $('curpEstado');
+  if (elCurp.value.length === 18) {
+    if (!CURP_REGEX.test(elCurp.value)) {
+      nota.className = 'nota err';
+      nota.textContent = 'Esta CURP no tiene el formato correcto. Revísala.';
+    } else {
+      buscarRegistro(elCurp.value);
+    }
+  } else {
+    mostrar(nota, false);
+  }
+});
+
+let busquedaEnCurso = Promise.resolve();
+
+function buscarRegistro(curp) {
+  if (curp !== ultimaCurpBuscada) {
+    ultimaCurpBuscada = curp;
+    busquedaEnCurso = consultarRegistro_(curp);
+  }
+  return busquedaEnCurso;
+}
+
+async function consultarRegistro_(curp) {
+  const nota = $('curpEstado');
+  nota.className = 'nota';
+  nota.textContent = 'Buscando…';
+
+  curpExisteEnBD = false;
+  registroPrecargado = null;
+  try {
+    const resp = await fetch(`${APPS_SCRIPT_URL}?action=buscar&clave=${encodeURIComponent(curp)}`);
+    const json = await resp.json();
+    if (elCurp.value !== curp) return; // el usuario la cambió mientras tanto
+    if (json.ok && json.data && json.data.encontrado) {
+      const d = json.data;
+      curpExisteEnBD = true;
+      // Solo datos de identificación. No se usan datos de salud ni de contacto aunque vengan.
+      registroPrecargado = {
+        ID_ALUMNO: d.ID_ALUMNO || '',
+        MATRICULA_NO_CONTROL: d.MATRICULA_NO_CONTROL || '',
+        NOMBRE_SECUNDARIA_CAPTURADO: d.NOMBRE_SECUNDARIA_CAPTURADO || '',
+        CARRERA_ASIGNADA: d.CARRERA_ASIGNADA || '',
+        ESTATUS: `${d.ESTATUS_VALIDACION || ''} ${d.ESTATUS_DOCUMENTACION || ''}`.toUpperCase(),
+        MATERIAS_ADEUDADAS: Number(d.MATERIAS_ADEUDADAS || 0)
+      };
+      elPat.value = d.APELLIDO_PATERNO || elPat.value;
+      elMat.value = d.APELLIDO_MATERNO || elMat.value;
+      elNom.value = d.NOMBRE_S || elNom.value;
+      if (!E.carrera && registroPrecargado.CARRERA_ASIGNADA) {
+        const c = catalogos.carreras.find(x => mayus(x) === mayus(registroPrecargado.CARRERA_ASIGNADA));
+        if (c) E.carrera = c;
+      }
+      nota.className = 'nota ok';
+      nota.textContent = '✓ Ya tenemos tu registro. Llenamos tu nombre.';
+    } else {
+      nota.className = 'nota ok';
+      nota.textContent = '✓ CURP correcta.';
+    }
+  } catch (err) {
+    nota.className = 'nota';
+    nota.textContent = '✓ CURP correcta.';
+  }
+  verificarControlEscolar();
+}
+
+/** Reingreso con baja temporal o más de 4 materias en la BD: se atiende en Control Escolar. */
+function verificarControlEscolar() {
+  const caja = $('alertaControlEscolar');
+  const r = registroPrecargado;
+  const bloqueo = E.tramite === 'REINGRESO' && r &&
+    (r.ESTATUS.includes('BAJA TEMPORAL') || r.ESTATUS.includes('BAJA_TEMPORAL') || r.MATERIAS_ADEUDADAS > 4);
+  if (bloqueo) {
+    caja.textContent = 'Tu reingreso se atiende en persona. Acude a la Oficina de Control Escolar con tu CURP.';
+  }
+  mostrar(caja, Boolean(bloqueo));
+  return !bloqueo;
+}
+
+async function validarPasoCurp() {
+  const c = elCurp.value;
+  if (c.length !== 18) return 'La CURP lleva 18 letras y números.';
+  if (!CURP_REGEX.test(c)) return 'Esta CURP no tiene el formato correcto. Revísala.';
+  await buscarRegistro(c); // espera la búsqueda si sigue en curso
+  if (!verificarControlEscolar()) return 'No es posible continuar en línea. Acude a Control Escolar.';
+  return '';
+}
+
+/* ================== Paso: nombre y concordancia CURP ================== */
+
+function actualizarValidacionCURP() {
+  const res = evaluarConcordanciaCURP(elCurp.value, elPat.value, elMat.value, elNom.value);
+  const box = $('alertaCurpBox');
+  if (!res.mostrar || !elPat.value.trim() || !elNom.value.trim()) { mostrar(box, false); return; }
+
+  const curp4 = elCurp.value.slice(0, 4);
+  const textos = {
+    CONCUERDA: '✓ El nombre coincide con la CURP.',
+    APELLIDOS_INVERTIDOS: 'Parece que los apellidos están al revés.',
+    NOMBRES_INVERTIDOS: 'Parece que los nombres están en otro orden.',
+    NO_CONCUERDA: `La CURP empieza con ${curp4}. Revisa que el nombre esté igual que en la CURP.`
+  };
+  mostrar(box, true);
+  box.classList.toggle('ok', Boolean(res.esOk));
+  $('alertaCurpTexto').textContent = textos[res.estado] || res.mensaje;
+  mostrar($('btnIntercambiarApellidos'), res.btnApellidos);
+  mostrar($('btnIntercambiarNombres'), res.btnNombres);
+}
+
+[elPat, elMat, elNom].forEach(el => el.addEventListener('input', actualizarValidacionCURP));
+
+$('btnIntercambiarApellidos').addEventListener('click', () => {
   const tmp = elPat.value;
   elPat.value = elMat.value;
   elMat.value = tmp;
   actualizarValidacionCURP();
-  actualizarFichaResumen();
 });
 
-document.getElementById('btnIntercambiarNombres').addEventListener('click', () => {
+$('btnIntercambiarNombres').addEventListener('click', () => {
   const partes = elNom.value.trim().split(/\s+/);
   if (partes.length >= 2) {
     elNom.value = [partes[1], partes[0], ...partes.slice(2)].join(' ');
     actualizarValidacionCURP();
-    actualizarFichaResumen();
   }
 });
 
-document.getElementById('btnBuscar').addEventListener('click', async () => {
-  const clave = document.getElementById('busquedaClave').value.trim().toUpperCase();
-  const box = document.getElementById('estadoBusqueda');
-  if (!clave) return;
+function validarPasoNombre() {
+  if (!elPat.value.trim()) return 'Escribe el primer apellido.';
+  if (!elNom.value.trim()) return 'Escribe el nombre o nombres.';
+  return ''; // la concordancia con la CURP solo avisa, no bloquea
+}
 
-  box.className = 'status-box';
-  box.textContent = 'Consultando registro...';
-  box.classList.remove('hidden');
+/* ================== Paso: especialidad, semestre y procedencia ================== */
 
-  try {
-    const resp = await fetch(`${APPS_SCRIPT_URL}?action=buscar&clave=${encodeURIComponent(clave)}`);
-    const json = await resp.json();
+function prepararPasoEscuela() {
+  // Especialidades desde CAT_CARRERAS
+  if (catalogos.carreras.length) {
+    dibujarOpciones('carrera', catalogos.carreras.map(c => ({ valor: c, texto: c })));
+    mostrar($('carrerasError'), false);
+  } else {
+    document.querySelector('[data-grupo="carrera"]').replaceChildren();
+    $('carrerasError').textContent = 'No se pudieron cargar las especialidades. Revisa tu conexión y recarga la página.';
+    mostrar($('carrerasError'), true);
+  }
 
-    if (json.ok && json.data && json.data.encontrado) {
-      const d = json.data;
-      curpExisteEnBD = true;
-      registroPrecargado = d;
-
-      elCurp.value = d.CURP || clave;
-      document.getElementById('matricula').value = d.MATRICULA_NO_CONTROL || '';
-      elPat.value = d.APELLIDO_PATERNO || '';
-      elMat.value = d.APELLIDO_MATERNO || '';
-      elNom.value = d.NOMBRE_S || '';
-      document.getElementById('correoAlumno').value = d.CORREO_ALUMNO || '';
-      document.getElementById('telAlumno').value = d.TEL_ALUMNO_10D || '';
-      document.getElementById('nombreTutor').value = d.NOMBRE_TUTOR_1 || '';
-      document.getElementById('telTutor').value = d.TEL_TUTOR_1_10D || '';
-      document.getElementById('correoTutor').value = d.CORREO_TUTOR_1 || '';
-      if (d.NOMBRE_SECUNDARIA_CAPTURADO) {
-        elEscProc.value = d.NOMBRE_SECUNDARIA_CAPTURADO;
-      }
-
-      if (d.salud) {
-        document.getElementById('tipoSangre').value = d.salud.TIPO_SANGRE || 'DESCONOCIDO';
-        document.getElementById('institucionSalud').value = d.salud.INSTITUCION_AFILIACION || 'IMSS-BIENESTAR';
-        document.getElementById('noAfiliacion').value = d.salud.NO_AFILIACION || 'NO TIENE';
-        document.getElementById('alergias').value = d.salud.ALERGIAS || 'NINGUNA';
-        document.getElementById('enfermedadesCronicas').value = d.salud.ENFERMEDADES_CRONICAS || 'NINGUNA';
-        document.getElementById('medicamentosUsoRegular').value = d.salud.MEDICAMENTOS_USO_REGULAR || 'NINGUNO';
-        document.getElementById('restriccionesMedicas').value = d.salud.RESTRICCIONES_MEDICAS || 'NINGUNA';
-        document.getElementById('hospitalAlterno').value = d.salud.HOSPITAL_ATENCION_ALTERNA || 'NINGUNO';
-      }
-
-      actualizarValidacionCURP();
-      actualizarReglasTramiteYDocumentos();
-      actualizarFichaResumen({ folio: d.ID_ALUMNO });
-
-      box.className = 'status-box ok';
-      box.textContent = `Registro encontrado (${d.ID_ALUMNO}). Datos precargados.`;
-    } else {
-      curpExisteEnBD = false;
-      registroPrecargado = null;
-      actualizarReglasTramiteYDocumentos();
-      box.className = 'status-box ok';
-      box.textContent = 'No se encontró registro previo con esa clave. Puedes capturar el expediente.';
+  // Semestre
+  const bloqueSem = $('bloqueSemestre');
+  const errSem = $('semestresError');
+  mostrar(errSem, false);
+  if (E.tramite === 'REINSCRIPCION') {
+    const lista = catalogos.semestresReinscripcion.map(n => `${n}°`);
+    $('tituloSemestre').textContent = '¿A qué semestre te reinscribes?';
+    dibujarOpciones('semestres', lista.map(s => ({ valor: s, texto: `${s} semestre` })), {
+      alCambiar: (v) => { E.semestres = [v]; marcarOpciones('semestres'); }
+    });
+    if (!lista.length) {
+      errSem.textContent = 'La reinscripción en línea no está abierta. Acude a Servicios Escolares.';
+      mostrar(errSem, true);
     }
-  } catch (err) {
-    box.className = 'status-box err';
-    box.textContent = 'No fue posible consultar en este momento. Puedes continuar con el llenado.';
-  }
-});
-
-document.getElementById('formExpediente').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const msg = document.getElementById('mensajeFinal');
-  const btn = document.getElementById('btnGuardar');
-
-  if (!verificarRegularidadReingresoUI()) {
-    msg.className = 'status-box err';
-    msg.textContent = 'No es posible continuar en línea por estatus académico; acude a la Oficina de Control Escolar.';
-    msg.classList.remove('hidden');
-    return;
+    mostrar(bloqueSem, true);
+  } else if (E.tramite === 'REINGRESO') {
+    $('tituloSemestre').textContent = '¿A qué semestre(s) te inscribes? Puedes elegir varios.';
+    dibujarOpciones('semestres', ['1°', '2°', '3°', '4°', '5°', '6°'].map(s => ({ valor: s, texto: s })), { multiple: true });
+    mostrar(bloqueSem, true);
+  } else {
+    E.semestres = ['1°'];
+    mostrar(bloqueSem, false);
   }
 
-  if (!document.getElementById('aceptoPrivacidad').checked) {
-    msg.className = 'status-box err';
-    msg.textContent = 'Debes aceptar el Aviso de Privacidad para guardar.';
-    msg.classList.remove('hidden');
-    return;
-  }
+  // Secundaria (nuevo ingreso) o procedencia (reinscripción / reingreso sin registro)
+  mostrar($('bloqueSecundaria'), E.tramite === 'NUEVO_INGRESO');
+  const pideProcedencia = esReins() && !curpExisteEnBD;
+  mostrar($('bloqueProcedencia'), pideProcedencia);
+  if (pideProcedencia) dibujarOpciones('tipoProcedencia', PROCEDENCIAS);
+}
 
-  const curpVal = elCurp.value.trim().toUpperCase();
-  if (curpVal.length !== 18) {
-    msg.className = 'status-box err';
-    msg.textContent = 'La CURP debe tener exactamente 18 caracteres.';
-    msg.classList.remove('hidden');
-    return;
+function validarPasoEscuela() {
+  if (!E.carrera) return 'Elige tu especialidad.';
+  if (esReins() && !E.semestres.length) return 'Elige el semestre.';
+  if (E.tramite === 'NUEVO_INGRESO' && !val('secundaria')) return 'Escribe o elige tu secundaria.';
+  if (esReins() && !curpExisteEnBD) {
+    if (!E.tipoProcedencia) return 'Elige de qué tipo de escuela vienes.';
+    if (!val('escuelaProcedencia')) return 'Escribe el nombre de tu escuela de procedencia.';
   }
+  return '';
+}
 
-  const semestresSel = obtenerSemestresSeleccionados();
-  if (elTramite.value === 'REINGRESO' && semestresSel.length === 0) {
-    msg.className = 'status-box err';
-    msg.textContent = 'Selecciona al menos un semestre al que te vas a inscribir en reingreso.';
-    msg.classList.remove('hidden');
-    return;
+/* ================== Paso: contacto ================== */
+
+dibujarOpciones('parentescoTutor', PARENTESCOS);
+
+document.querySelectorAll('input.tel').forEach(el => el.addEventListener('input', () => {
+  el.value = el.value.replace(/\D/g, '').slice(0, 10);
+}));
+
+function validarPasoContacto() {
+  if (!TEL_REGEX.test(val('telAlumno'))) return 'El celular del alumno lleva 10 dígitos.';
+  if (!CORREO_REGEX.test(val('correoAlumno'))) return 'Revisa el correo del alumno.';
+  if (!E.parentescoTutor) return 'Elige si es madre, padre o tutor.';
+  if (!val('nombreTutor')) return 'Escribe el nombre de la madre, padre o tutor.';
+  if (!TEL_REGEX.test(val('telTutor'))) return 'El teléfono del tutor lleva 10 dígitos.';
+  if (val('correoTutor') && !CORREO_REGEX.test(val('correoTutor'))) return 'Revisa el correo del tutor.';
+  if (val('contactoEmerg2Tel') && !TEL_REGEX.test(val('contactoEmerg2Tel'))) return 'El teléfono del otro contacto lleva 10 dígitos.';
+  if (val('contactoEmerg2Tel') && !val('contactoEmerg2Nombre')) return 'Escribe el nombre del otro contacto.';
+  return '';
+}
+
+/* ================== Paso: salud ================== */
+
+dibujarOpciones('tipoSangre', SANGRE);
+dibujarOpciones('institucionSalud', INSTITUCIONES);
+
+(function dibujarPreguntasSalud() {
+  const cont = $('preguntasSalud');
+  PREGUNTAS_SALUD.forEach(p => {
+    E.salud[p.clave] = { tiene: null, detalle: '' };
+    const caja = document.createElement('div');
+    caja.className = 'pregunta-si-no';
+
+    const titulo = document.createElement('h3');
+    titulo.textContent = p.pregunta;
+
+    const grupo = document.createElement('div');
+    grupo.className = 'opciones opciones-chicas';
+    grupo.dataset.grupo = `salud_${p.clave}`;
+
+    const detalle = document.createElement('input');
+    detalle.type = 'text';
+    detalle.className = 'mayus espacio-arriba hidden';
+    detalle.placeholder = p.placeholder;
+    detalle.autocomplete = 'off';
+    detalle.addEventListener('input', () => { E.salud[p.clave].detalle = detalle.value; });
+
+    caja.append(titulo, grupo, detalle);
+    cont.appendChild(caja);
+
+    E[`salud_${p.clave}`] = '';
+    dibujarOpciones(`salud_${p.clave}`, [{ valor: 'NO', texto: 'No' }, { valor: 'SI', texto: 'Sí' }], {
+      alCambiar: (v) => {
+        E.salud[p.clave].tiene = v === 'SI';
+        mostrar(detalle, v === 'SI');
+        if (v === 'SI') detalle.focus();
+      }
+    });
+  });
+})();
+
+function validarPasoSalud() {
+  if (!E.tipoSangre) return 'Elige el tipo de sangre (o "No sé").';
+  if (!E.institucionSalud) return 'Elige el servicio médico.';
+  for (const p of PREGUNTAS_SALUD) {
+    const r = E.salud[p.clave];
+    if (r.tiene === null) return `Contesta: ${p.pregunta}`;
+    if (r.tiene && !r.detalle.trim()) return `Escribe cuál: ${p.pregunta}`;
   }
+  return '';
+}
+
+function valorSalud(p) {
+  const r = E.salud[p.clave];
+  return r.tiene ? mayus(r.detalle) : p.ninguna;
+}
+
+/* ================== Paso: cita ================== */
+
+function dibujarAgenda() {
+  dibujarOpciones('citaFecha', agenda.map(d => ({ valor: d.fecha, texto: d.etiqueta || d.fecha })), {
+    alCambiar: (fecha) => {
+      E.citaHorario = '';
+      const dia = agenda.find(d => d.fecha === fecha);
+      dibujarOpciones('citaHorario', (dia ? dia.horarios : []).map(h => ({
+        valor: h.horario,
+        texto: h.horario,
+        sub: `${h.libres} ${h.libres === 1 ? 'lugar' : 'lugares'}`
+      })));
+      mostrar($('bloqueHorario'), true);
+    }
+  });
+}
+
+/* ================== Paso: revisar ================== */
+
+function textoDe(lista, valor) {
+  const o = lista.find(x => x.valor === valor);
+  return o ? o.texto : valor;
+}
+
+function dibujarResumen() {
+  const filas = [
+    ['Trámite', textoDe(TRAMITES, E.tramite)],
+    ['CURP', elCurp.value],
+    ['Alumno', mayus([elPat.value, elMat.value, elNom.value].filter(Boolean).join(' '))],
+    ['Especialidad', E.carrera],
+    ['Semestre', E.semestres.join(', ')],
+    ['Tutor', `${mayus(val('nombreTutor'))} · ${val('telTutor')}`],
+    ['Tipo de sangre', textoDe(SANGRE, E.tipoSangre)]
+  ];
+  if (E.citaFecha) {
+    const dia = agenda.find(d => d.fecha === E.citaFecha);
+    filas.push(['Cita', `${dia ? dia.etiqueta : E.citaFecha}, ${E.citaHorario}`]);
+  }
+  const dl = $('resumen');
+  dl.replaceChildren();
+  filas.forEach(([k, v]) => {
+    const dt = document.createElement('dt');
+    dt.textContent = k;
+    const dd = document.createElement('dd');
+    dd.textContent = v || '—';
+    dl.append(dt, dd);
+  });
+}
+
+/* ================== Envío ================== */
+
+function construirPayload() {
+  const procedencia = curpExisteEnBD
+    ? (registroPrecargado.NOMBRE_SECUNDARIA_CAPTURADO || '')
+    : (E.tramite === 'NUEVO_INGRESO' ? mayus(val('secundaria')) : mayus(val('escuelaProcedencia')));
 
   const payload = {
-    tramite: elTramite.value,
-    etapaProceso: elTramite.value === 'NUEVO_INGRESO' ? 'Preinscrito / Ficha' : 'Inscrito',
-    matricula: document.getElementById('matricula').value.trim().toUpperCase(),
-    curp: curpVal,
-    semestresDestino: semestresSel,
-    semestreDestino: semestresSel.join(', '),
-    materiasAdeudadas: Number(document.getElementById('materiasAdeudadas').value || 0),
-    bajaTemporal: document.getElementById('bajaTemporal').value === 'SI',
-    escuelaProcedencia: curpExisteEnBD ? (registroPrecargado.NOMBRE_SECUNDARIA_CAPTURADO || '') : elEscProc.value.trim().toUpperCase(),
-    tipoProcedencia: elTipoProc.value,
-    carreraAsignada: elCarrera.value,
-    opcionCarrera1: elCarrera.value,
-    apellidoPaterno: elPat.value.trim().toUpperCase(),
-    apellidoMaterno: elMat.value.trim().toUpperCase(),
-    nombres: elNom.value.trim().toUpperCase(),
-    correoAlumno: document.getElementById('correoAlumno').value.trim().toLowerCase(),
-    telAlumno: document.getElementById('telAlumno').value.trim(),
-    nombreTutor: document.getElementById('nombreTutor').value.trim().toUpperCase(),
-    parentescoTutor: document.getElementById('parentescoTutor').value,
-    telTutor: document.getElementById('telTutor').value.trim(),
-    correoTutor: document.getElementById('correoTutor').value.trim().toLowerCase(),
-    contactoEmerg2Nombre: document.getElementById('contactoEmerg2Nombre').value.trim().toUpperCase(),
-    contactoEmerg2Tel: document.getElementById('contactoEmerg2Tel').value.trim(),
-    tipoSangre: document.getElementById('tipoSangre').value,
-    institucionSalud: document.getElementById('institucionSalud').value,
-    noAfiliacion: document.getElementById('noAfiliacion').value.trim().toUpperCase() || 'NO TIENE',
-    alergias: document.getElementById('alergias').value.trim().toUpperCase() || 'NINGUNA',
-    enfermedadesCronicas: document.getElementById('enfermedadesCronicas').value.trim().toUpperCase() || 'NINGUNA',
-    medicamentosUsoRegular: document.getElementById('medicamentosUsoRegular').value.trim().toUpperCase() || 'NINGUNO',
-    restriccionesMedicas: document.getElementById('restriccionesMedicas').value.trim().toUpperCase() || 'NINGUNA',
-    hospitalAlterno: document.getElementById('hospitalAlterno').value.trim().toUpperCase() || 'NINGUNO'
+    tramite: E.tramite,
+    etapaProceso: E.tramite === 'NUEVO_INGRESO' ? 'Preinscrito / Ficha' : 'Inscrito',
+    matricula: registroPrecargado ? String(registroPrecargado.MATRICULA_NO_CONTROL || '').toUpperCase() : '',
+    curp: elCurp.value,
+    semestresDestino: E.semestres,
+    semestreDestino: E.semestres.join(', '),
+    // materiasAdeudadas y bajaTemporal no se envían: el servidor usa el dato de la BD.
+    escuelaProcedencia: procedencia,
+    tipoProcedencia: esReins() && !curpExisteEnBD ? E.tipoProcedencia : '',
+    carreraAsignada: E.carrera,
+    opcionCarrera1: E.carrera,
+    apellidoPaterno: mayus(elPat.value),
+    apellidoMaterno: mayus(elMat.value),
+    nombres: mayus(elNom.value),
+    correoAlumno: val('correoAlumno').toLowerCase(),
+    telAlumno: val('telAlumno'),
+    nombreTutor: mayus(val('nombreTutor')),
+    parentescoTutor: E.parentescoTutor,
+    telTutor: val('telTutor'),
+    correoTutor: val('correoTutor').toLowerCase(),
+    contactoEmerg2Nombre: mayus(val('contactoEmerg2Nombre')),
+    contactoEmerg2Tel: val('contactoEmerg2Tel'),
+    tipoSangre: E.tipoSangre,
+    institucionSalud: E.institucionSalud,
+    noAfiliacion: mayus(val('noAfiliacion')) || 'NO TIENE',
+    hospitalAlterno: mayus(val('hospitalAlterno')) || 'NINGUNO',
+    // Lo que realmente marcó el usuario (pendiente de guardarse en el servidor, bloque A.4)
+    consentimiento: { privacidad: $('aceptoPrivacidad').checked, fechaHora: new Date().toISOString() }
   };
+  PREGUNTAS_SALUD.forEach(p => { payload[p.clave] = valorSalud(p); });
+  if (E.citaFecha && E.citaHorario) payload.cita = { fecha: E.citaFecha, horario: E.citaHorario };
+  return payload;
+}
 
+async function enviar() {
+  const btn = $('btnSiguiente');
   btn.disabled = true;
-  btn.textContent = 'Guardando...';
-  msg.classList.add('hidden');
+  btn.textContent = 'Enviando…';
+  ocultarError();
 
   try {
     const resp = await fetch(APPS_SCRIPT_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload)
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // evita la verificación previa de CORS
+      body: JSON.stringify(construirPayload())
     });
     const res = await resp.json();
-
     if (res.ok) {
-      ultimoComprobante = res.comprobante || null;
-      msg.className = 'status-box ok';
-      msg.textContent = res.mensaje || 'Registro guardado correctamente.';
-      actualizarFichaResumen({ folio: res.noFicha || res.idAlumno });
-      renderizarDocumentosLocales(res.documentos);
-      document.getElementById('panelComprobante').scrollIntoView({ behavior: 'smooth' });
+      await mostrarFinal(res);
     } else {
-      msg.className = 'status-box err';
-      msg.textContent = res.mensaje || 'No se pudo completar el registro.';
+      mostrarError(res.mensaje || 'No se pudo guardar. Intenta de nuevo.');
     }
   } catch (err) {
-    msg.className = 'status-box err';
-    msg.textContent = 'Error de conexión al guardar. Intenta nuevamente.';
+    mostrarError('Sin conexión. Intenta de nuevo.');
   } finally {
-    msg.classList.remove('hidden');
     btn.disabled = false;
-    btn.textContent = 'Guardar Expediente y Datos Médicos';
+    btn.textContent = 'Enviar';
   }
-});
+}
 
-document.getElementById('btnVerFichaPrevia').addEventListener('click', () => {
-  actualizarFichaResumen({ folio: ultimoComprobante ? ultimoComprobante.folio : 'VISTA PREVIA' });
-  renderizarDocumentosLocales();
-  document.getElementById('panelComprobante').scrollIntoView({ behavior: 'smooth' });
-});
+async function mostrarFinal(res) {
+  const comp = res.comprobante || {};
+  $('noFicha').textContent = res.noFicha || comp.folio || res.idAlumno || '';
 
-document.getElementById('btnImprimirFicha').addEventListener('click', () => {
-  actualizarFichaResumen({ folio: ultimoComprobante ? ultimoComprobante.folio : 'VISTA PREVIA' });
-  renderizarDocumentosLocales();
-  window.print();
-});
+  const mensajes = [];
+  if (comp.enviadoA) mensajes.push(`También lo enviamos a ${comp.enviadoA}.`);
+  if (res.avisoCita) mensajes.push(`No se pudo apartar la cita: ${res.avisoCita}`);
+  if (comp.error) mensajes.push('El comprobante en PDF no está listo; puedes imprimir esta página.');
+  $('mensajeFinal').textContent = mensajes.join(' ');
+  mostrar($('mensajeFinal'), mensajes.length > 0);
 
-actualizarReglasTramiteYDocumentos();
-actualizarFichaResumen();
+  const cita = comp.cita || res.cita;
+  if (cita) {
+    const dia = agenda.find(d => d.fecha === cita.fecha);
+    $('citaFinal').textContent = `Tu cita: ${cita.etiqueta || (dia && dia.etiqueta) || cita.fecha}, ${cita.horario}.`;
+  }
+  mostrar($('citaFinal'), Boolean(cita));
+
+  const btnPdf = $('btnPdf');
+  if (comp.pdfBase64) {
+    const bytes = Uint8Array.from(atob(comp.pdfBase64), c => c.charCodeAt(0));
+    btnPdf.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    btnPdf.download = comp.nombreArchivo || `Comprobante_${$('noFicha').textContent}.pdf`;
+    mostrar(btnPdf, true);
+  } else {
+    mostrar(btnPdf, false);
+  }
+
+  let docs = Array.isArray(res.documentos) ? res.documentos : [];
+  if (!docs.length) docs = await pedirDocumentos();
+  dibujarDocumentos(docs);
+
+  mostrar($('formExpediente'), false);
+  mostrar($('avance'), false);
+  mostrar($('panelFinal'), true);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function pedirDocumentos() {
+  const q = new URLSearchParams({
+    action: 'documentos',
+    tramite: E.tramite,
+    carrera: E.carrera,
+    tipoProcedencia: E.tipoProcedencia,
+    curpEnBD: String(curpExisteEnBD)
+  });
+  try {
+    const json = await (await fetch(`${APPS_SCRIPT_URL}?${q}`)).json();
+    return json.ok && Array.isArray(json.documentos) ? json.documentos : [];
+  } catch (err) {
+    return [];
+  }
+}
+
+function dibujarDocumentos(docs) {
+  const cont = $('listaDocumentos');
+  cont.replaceChildren();
+  if (!docs.length) {
+    const p = document.createElement('p');
+    p.className = 'nota';
+    p.textContent = 'Consulta la lista de documentos en la Ventanilla de Servicios Escolares.';
+    cont.appendChild(p);
+    return;
+  }
+  docs.forEach(d => {
+    const item = document.createElement('div');
+    item.className = 'doc-item';
+
+    const top = document.createElement('div');
+    top.className = 'doc-item-top';
+    const nombre = document.createElement(d.enlace ? 'a' : 'span');
+    nombre.textContent = d.documento || '';
+    if (d.enlace && /^https:\/\//i.test(d.enlace)) {
+      nombre.href = d.enlace;
+      nombre.target = '_blank';
+      nombre.rel = 'noopener';
+    }
+    const meta = document.createElement('span');
+    meta.className = 'doc-meta';
+    const original = /^s[ií]/i.test(String(d.original || '')) ? 'Original y ' : '';
+    meta.textContent = `${original}${d.copias || '0'} copia(s)`;
+    top.append(nombre, meta);
+    item.appendChild(top);
+
+    if (d.especificaciones) {
+      const esp = document.createElement('div');
+      esp.className = 'doc-esp';
+      esp.textContent = d.especificaciones;
+      item.appendChild(esp);
+    }
+    cont.appendChild(item);
+  });
+}
+
+$('btnImprimir').addEventListener('click', () => window.print());
+
+/* ================== Arranque: catálogos y agenda ================== */
+
+document.querySelectorAll('input').forEach(el => el.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); $('btnSiguiente').click(); }
+}));
+
+function nombreSecundaria(s) {
+  return String(s.NOMBRE_SECUNDARIA || s.NOMBRE || s.SECUNDARIA || Object.values(s)[0] || '').trim();
+}
+
+async function cargarCatalogos() {
+  try {
+    const json = await (await fetch(`${APPS_SCRIPT_URL}?action=catalogos`)).json();
+    if (!json.ok) return;
+    catalogos.carreras = (json.carreras || [])
+      .filter(c => !/^no$/i.test(String(c.ACTIVO || '').trim()))
+      .map(c => String(c.NOMBRE_CARRERA || '').trim().toUpperCase())
+      .filter(Boolean);
+    catalogos.semestresReinscripcion = Array.isArray(json.semestresReinscripcion) ? json.semestresReinscripcion : [];
+    catalogos.secundarias = (json.secundarias || []).map(nombreSecundaria).filter(Boolean);
+    catalogos.cargado = true;
+
+    const dl = $('listaSecundarias');
+    dl.replaceChildren();
+    catalogos.secundarias.forEach(n => {
+      const op = document.createElement('option');
+      op.value = n;
+      dl.appendChild(op);
+    });
+    if (pasosVisibles()[pasoActual].id === 'escuela') prepararPasoEscuela();
+  } catch (err) {
+    /* se muestra el aviso en el paso de especialidad */
+  }
+}
+
+async function cargarAgenda() {
+  try {
+    const json = await (await fetch(`${APPS_SCRIPT_URL}?action=disponibilidad`)).json();
+    agenda = json.ok && Array.isArray(json.dias) ? json.dias.filter(d => d.horarios && d.horarios.length) : [];
+  } catch (err) {
+    agenda = [];
+  }
+  dibujarAgenda();
+  actualizarAvance(); // el total de pasos cambia si hay o no agenda
+}
+
+irAPaso(0);
+cargarCatalogos();
+cargarAgenda();
