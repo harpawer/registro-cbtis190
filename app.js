@@ -113,6 +113,7 @@ const E = {
   carrera: '',
   semestres: [],
   tipoProcedencia: '',
+  tieneBeca: '',
   parentescoTutor: '',
   tipoSangre: '',
   institucionSalud: '',
@@ -121,7 +122,7 @@ const E = {
   salud: {} // clave → { tiene: true/false, detalle: '' }
 };
 
-let catalogos = { carreras: [], secundarias: [], bachilleratos: [], semestresReinscripcion: [], cargado: false };
+let catalogos = { carreras: [], secundarias: [], bachilleratos: [], becas: [], semestresReinscripcion: [], cargado: false };
 let agenda = []; // [{fecha, etiqueta, horarios:[{horario, libres}]}]
 let curpExisteEnBD = false;
 let registroPrecargado = null;
@@ -485,7 +486,20 @@ function prepararPasoEscuela() {
     prepararBachilleratos();
   }
 
+  // Beca
+  dibujarOpciones('tieneBeca', [{ valor: 'NO', texto: 'No' }, { valor: 'SI', texto: 'Sí' }], { alCambiar: prepararBeca });
+  prepararBeca();
+
   if (!catalogos.cargado) cargarCatalogos(); // reintenta si la primera carga falló
+}
+
+function prepararBeca() {
+  if (E.tieneBeca !== 'SI') {
+    mostrar($('becaSel'), false);
+    mostrar($('becaOtra'), false);
+    return;
+  }
+  llenarSelectorEscuela('becaSel', 'becaOtra', catalogos.becas, 'Elige tu beca');
 }
 
 /* Lista de escuelas con la opción "Otra" al final; solo con "Otra" se escribe el nombre. */
@@ -521,7 +535,7 @@ function valorEscuela(selId, inputId) {
   return mayus(sel.value);
 }
 
-[['secundariaSel', 'secundariaOtra'], ['bachilleratoSel', 'escuelaProcedencia']].forEach(([selId, inputId]) => {
+[['secundariaSel', 'secundariaOtra'], ['bachilleratoSel', 'escuelaProcedencia'], ['becaSel', 'becaOtra']].forEach(([selId, inputId]) => {
   $(selId).addEventListener('change', () => {
     ocultarError();
     const otra = $(selId).value === OTRA;
@@ -554,6 +568,11 @@ function validarPasoEscuela() {
     if (!E.tipoProcedencia) return 'Elige de qué tipo de escuela vienes.';
     if ($('bachilleratoSel').value === '' && !$('bachilleratoSel').classList.contains('hidden')) return 'Elige tu escuela de procedencia.';
     if (!valorEscuela('bachilleratoSel', 'escuelaProcedencia')) return 'Escribe el nombre de tu escuela de procedencia.';
+  }
+  if (!E.tieneBeca) return 'Contesta si tienes alguna beca.';
+  if (E.tieneBeca === 'SI') {
+    if ($('becaSel').value === '' && !$('becaSel').classList.contains('hidden')) return 'Elige tu beca.';
+    if (!valorEscuela('becaSel', 'becaOtra')) return 'Escribe el nombre de tu beca.';
   }
   return '';
 }
@@ -665,6 +684,7 @@ function dibujarResumen() {
     ['Alumno', mayus([elPat.value, elMat.value, elNom.value].filter(Boolean).join(' '))],
     ['Especialidad', E.carrera],
     ['Semestre', E.semestres.join(', ')],
+    ['Beca', E.tieneBeca === 'SI' ? valorEscuela('becaSel', 'becaOtra') : 'No'],
     ['Tutor', `${mayus(val('nombreTutor'))} · ${val('telTutor')}`],
     ['Tipo de sangre', textoDe(SANGRE, E.tipoSangre)]
   ];
@@ -702,6 +722,8 @@ function construirPayload() {
     // materiasAdeudadas y bajaTemporal no se envían: el servidor usa el dato de la BD.
     escuelaProcedencia: procedencia,
     tipoProcedencia: esReins() && !curpExisteEnBD ? E.tipoProcedencia : '',
+    tieneBeca: E.tieneBeca === 'SI',
+    nombreBeca: E.tieneBeca === 'SI' ? valorEscuela('becaSel', 'becaOtra') : '',
     carreraAsignada: E.carrera,
     opcionCarrera1: E.carrera,
     apellidoPaterno: mayus(elPat.value),
@@ -855,11 +877,15 @@ document.querySelectorAll('input').forEach(el => el.addEventListener('keydown', 
   if (e.key === 'Enter') { e.preventDefault(); $('btnSiguiente').click(); }
 }));
 
-const activo = (fila) => !/^no$/i.test(String(fila.ACTIVO || '').trim());
+// Columna ACTIVO o ACTIVA: solo se ocultan las filas marcadas con NO.
+const activo = (fila) => !/^no$/i.test(String(fila.ACTIVO || fila.ACTIVA || '').trim());
 
 function nombreSecundaria(s) {
-  return String(s.NOMBRE_SECUNDARIA || s.NOMBRE || s.SECUNDARIA || Object.values(s)[0] || '').trim();
+  return String(s.NOMBRE_OFICIAL_SECUNDARIA || s.NOMBRE_SECUNDARIA || s.NOMBRE || '').trim();
 }
+
+// La fila "OTRA" de CAT_SECUNDARIAS no se lista: la página ya agrega su propia opción "Otra".
+const noEsOtra = (s) => String(s.CCT || '').trim().toUpperCase() !== 'OTRA' && !/^OTRA\b/i.test(nombreSecundaria(s));
 
 let cargandoCatalogos = null;
 function cargarCatalogos() {
@@ -876,7 +902,8 @@ async function cargarCatalogos_() {
       .map(c => String(c.NOMBRE_CARRERA || '').trim().toUpperCase())
       .filter(Boolean);
     catalogos.semestresReinscripcion = Array.isArray(json.semestresReinscripcion) ? json.semestresReinscripcion : [];
-    catalogos.secundarias = (json.secundarias || []).filter(activo).map(nombreSecundaria).filter(Boolean);
+    catalogos.secundarias = (json.secundarias || []).filter(activo).filter(noEsOtra).map(nombreSecundaria).filter(Boolean);
+    catalogos.becas = (json.becas || []).filter(activo).map(b => String(b.NOMBRE_BECA || '').trim()).filter(Boolean);
     catalogos.bachilleratos = (json.bachilleratos || []).filter(activo).map(b => ({
       nombre: String(b.NOMBRE_ESCUELA || '').trim(),
       subsistema: String(b.SUBSISTEMA || '').trim().toUpperCase()

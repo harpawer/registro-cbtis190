@@ -4,6 +4,7 @@ const HOJAS_SISTEMA = {
   CITAS: 'CITAS_PREINSCRIPCION',
   SECUNDARIAS: 'CAT_SECUNDARIAS',
   BACHILLERATOS: 'CAT_BACHILLERATOS',
+  BECAS: 'CAT_BECAS',
   CARRERAS: 'CAT_CARRERAS',
   CONFIG_GENERAL: 'CONFIG_GENERAL',
   CONFIG_DOCS: 'CONFIG_DOCUMENTOS',
@@ -356,6 +357,7 @@ function doGet(e) {
         semestresReinscripcion: semestresReinscripcion_(),
         secundarias: leerCatalogoHoja_(HOJAS_SISTEMA.SECUNDARIAS),
         bachilleratos: leerCatalogoHoja_(HOJAS_SISTEMA.BACHILLERATOS),
+        becas: leerCatalogoHoja_(HOJAS_SISTEMA.BECAS),
         carreras: leerCatalogoHoja_(HOJAS_SISTEMA.CARRERAS)
       });
     }
@@ -647,6 +649,8 @@ function guardarOActualizarAlumno_(data) {
     'OPCION_CARRERA_2': String(data.opcionCarrera2 || '').trim().toUpperCase(),
     'OPCION_CARRERA_3': String(data.opcionCarrera3 || '').trim().toUpperCase(),
     'NOMBRE_SECUNDARIA_CAPTURADO': String(data.escuelaProcedencia || '').trim().toUpperCase(),
+    'TIENE_BECA': data.tieneBeca === true ? 'SÍ' : (data.tieneBeca === false ? 'NO' : ''),
+    'NOMBRE_BECA': data.tieneBeca === true ? String(data.nombreBeca || '').trim().toUpperCase() : (data.tieneBeca === false ? 'NINGUNA' : ''),
     'CORREO_ALUMNO': String(data.correoAlumno || '').trim().toLowerCase(),
     'TEL_ALUMNO_10D': String(data.telAlumno || '').trim(),
     'NOMBRE_TUTOR_1': String(data.nombreTutor || '').trim().toUpperCase(),

@@ -13,7 +13,7 @@ Responsable: Jefatura de Servicios Escolares (turno vespertino). Todo el texto d
   - `doGet?action=` → `ping`, `catalogos`, `buscar`, `documentos`, `disponibilidad`
   - `doPost` → guardar/actualizar expediente, apartar la cita (`cita: {fecha, horario}`) y regresar el comprobante de ficha en PDF. El cuerpo se envía como `text/plain;charset=utf-8` (evita la verificación previa de CORS). No cambiar a `application/json`.
 - **Base de datos**: Google Sheets `BD_SERVICIOS ESCOLARES_2026-2`, con estas pestañas:
-  `ALUMNOS_EXPEDIENTE`, `SALUD_EMERGENCIAS`, `CITAS_PREINSCRIPCION`, `CAT_SECUNDARIAS`, `CAT_BACHILLERATOS`, `CAT_CARRERAS`,
+  `ALUMNOS_EXPEDIENTE`, `SALUD_EMERGENCIAS`, `CITAS_PREINSCRIPCION`, `CAT_SECUNDARIAS`, `CAT_BACHILLERATOS`, `CAT_BECAS`, `CAT_CARRERAS`,
   `CONFIG_GENERAL`, `CONFIG_DOCUMENTOS`, `CONFIG_FORMATOS`, `INSCRIPCIONES_PERIODO`.
 - El código de Apps Script vive en `apps-script/` y se sincroniza con `clasp push`. **Para publicar, actualiza la implementación existente** (Implementar → Administrar implementaciones → Editar → Nueva versión) y no crees una nueva, porque eso cambia la URL `/exec`.
 - Las columnas se localizan **por nombre de encabezado**, nunca por posición. No renombres encabezados de la hoja sin actualizar el código.
@@ -38,7 +38,7 @@ Los datos son de menores de edad e incluyen datos sensibles de salud.
 - **Enfermería General**: requiere además el formato de la especialidad (Acuerdo general de Enfermería).
 - A cada especialidad se le asigna un color de folder en la inscripción. Los formatos oficiales están en la carpeta de Drive "FORMATOS PARA REINSCRIPCIÓN 2025-2".
 - La **lista de documentos** tiene una sola fuente: `CONFIG_DOCUMENTOS` y `CONFIG_FORMATOS`, consultada con `action=documentos`. El frontend no lleva una lista propia.
-- Los **catálogos** (carreras, secundarias, bachilleratos por subsistema) se cargan con `action=catalogos`. No se escriben en el HTML.
+- Los **catálogos** (carreras, secundarias, bachilleratos por subsistema, becas) se cargan con `action=catalogos`. No se escriben en el HTML.
 - **Concordancia de CURP**: compara las 4 primeras letras con los apellidos y nombres. Considera partículas (DE, DEL, LA…), MARÍA/JOSÉ, Ñ→X y la falta de segundo apellido (X). Solo genera una alerta y ofrece botones para corregir; no bloquea el registro.
 - Los textos se guardan en MAYÚSCULAS y los correos en minúsculas. Los teléfonos llevan 10 dígitos.
 
