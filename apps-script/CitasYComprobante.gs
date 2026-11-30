@@ -131,57 +131,77 @@ function generarComprobante(curp, opciones) {
   var nombre = String(a.NOMBRE_COMPLETO_OFICIAL || [a.APELLIDO_PATERNO, a.APELLIDO_MATERNO, a.NOMBRE_S].join(' ')).trim();
   var ficha = String(a.NO_FICHA || '');
 
-  var doc = DocumentApp.create('Comprobante ficha ' + ficha + ' ' + nombre), b = doc.getBody();
-  b.setMarginTop(42).setMarginBottom(42).setMarginLeft(54).setMarginRight(54);
-  var st = {}; st[DocumentApp.Attribute.FONT_FAMILY] = 'Arial'; st[DocumentApp.Attribute.FONT_SIZE] = 10; b.setAttributes(st);
-  var p = function (t, o) { o = o || {}; var x = b.appendParagraph(t); x.setAlignment(o.c ? DocumentApp.HorizontalAlignment.CENTER : DocumentApp.HorizontalAlignment.LEFT);
-    x.editAsText().setFontSize(Math.round(o.sz || 10)).setBold(!!o.b).setForegroundColor(o.col || '#000000'); x.setSpacingAfter(o.a == null ? 4 : o.a); return x; };
-  // setText no devuelve el párrafo: cada llamada va por separado
-  var p0 = b.getParagraphs()[0];
-  p0.setText(CYC.PLANTEL);
-  p0.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
-  p0.editAsText().setBold(true).setFontSize(11).setForegroundColor('#6B1D2F');
-  p(CYC.DEPTO, { c: true, sz: 10, a: 10 });
-  p('COMPROBANTE DE FICHA DE PREINSCRIPCIÓN', { c: true, b: true, sz: 14, a: 10 });
-  var datos = [['Número de ficha', ficha], ['Aspirante', nombre], ['CURP', curp], [porOpcion ? 'Carrera (1.ª opción)' : 'Carrera asignada', carrera],
-    ['Fecha de la cita', cita ? cyc_fechaLarga_(cyc_iso_(cita.FECHA_CITA)) : 'Sin cita: acude en horario de ventanilla'], ['Horario', cita ? String(cita.HORARIO_CITA) : ''],
-    ['Lugar', G.LUGAR], ['Folder', folder]].filter(function (r) { return r[1]; });
-  var tb = b.appendTable(datos); tb.setBorderColor('#B8975A');
-  for (var i = 0; i < tb.getNumRows(); i++) { var c0 = tb.getRow(i).getCell(0); c0.setBackgroundColor('#F3E7EA').setWidth(150); c0.editAsText().setBold(true); }
-  tb.getRow(0).getCell(1).editAsText().setBold(true).setFontSize(16).setForegroundColor('#6B1D2F');
-  var seccion = function (titulo, nota, lista) {
-    if (!lista.length) return;
-    p('', { a: 2 }); p(titulo, { b: true, sz: 11, a: nota ? 2 : 4 }); if (nota) p(nota, { sz: 8.5, col: '#555555', a: 4 });
-    lista.forEach(function (d) {
-      var cop = +d.COPIAS || 0, orig = /^s/i.test(String(d.ORIGINAL));
-      // Las fotografías se entregan como piezas originales: no llevan copia ni cotejo
-      var esFoto = String(d.CLAVE_APP || '').trim().toLowerCase() === 'fotos' || /FOTOGRAF/.test(cyc_norm_(d.DOCUMENTO));
-      var como = esFoto ? (cop ? cop + (cop > 1 ? ' fotografías' : ' fotografía') : '')
-        : [orig ? 'original' + (cop ? ' para cotejo' : '') : '', cop ? cop + (cop > 1 ? ' copias' : ' copia') : ''].filter(String).join(' y ');
-      var li = b.appendListItem(d.DOCUMENTO + (como ? ' — ' + como : '') + (/^no$/i.test(String(d.OBLIGATORIO)) ? ' (opcional)' : ''));
-      li.setGlyphType(DocumentApp.GlyphType.HOLLOW_BULLET); li.editAsText().setBold(true).setFontSize(10); li.setSpacingAfter(1);
-      if (d.ESPECIFICACIONES) { var e = b.appendListItem(String(d.ESPECIFICACIONES)); e.setNestingLevel(1).setGlyphType(DocumentApp.GlyphType.BULLET); e.editAsText().setBold(false).setFontSize(9).setForegroundColor('#444444'); e.setSpacingAfter(3); }
-      var url = String(d.ENLACE_FORMATO || '').trim();
-      if (url) { var et = /consult/i.test(String(d.TIPO || '')) ? 'Consúltalo aquí: ' : 'Descarga el formato: '; var l = b.appendListItem(et + url); l.setNestingLevel(1).setGlyphType(DocumentApp.GlyphType.BULLET); var t = l.editAsText(); t.setFontSize(9).setBold(false).setForegroundColor('#1F5F8B'); t.setLinkUrl(et.length, et.length + url.length - 1, url); l.setSpacingAfter(3); }
-    });
-  };
-  var tipo = function (d) { var x = String(d.TIPO || '').toLowerCase(); return /consult/.test(x) ? 'q' : /consent/.test(x) ? 'c' : /formato|firma/.test(x) ? 'f' : 'd'; };
-  seccion('DOCUMENTOS QUE DEBES ENTREGAR', '', docs.filter(function (d) { return tipo(d) === 'd'; }));
-  seccion('FORMATOS PARA LLENAR Y FIRMAR', 'Imprímelos, llénalos con tinta azul y fírmalos tú y tu madre, padre o tutor.', docs.filter(function (d) { return tipo(d) === 'f'; }));
-  seccion('AUTORIZACIONES VOLUNTARIAS', 'No son requisito de inscripción. Puedes aceptarlas o no, y cambiar tu decisión después por escrito en Servicios Escolares.', docs.filter(function (d) { return tipo(d) === 'c'; }));
   var conFormatos = String(G.INCLUIR_FORMATOS || 'SI').toUpperCase() !== 'NO';
-  if (conFormatos) {
-    p('', { a: 2 }); p('FORMATOS QUE DEBES ENTREGAR FIRMADOS (vienen en las páginas siguientes, ya con tus datos)', { b: true, sz: 11, a: 2 });
-    p('Todos son de entrega obligatoria. Imprímelos y revisa los datos. Los llena y firma tu madre, padre o tutor (tú firmas solo donde se indica); en las autorizaciones, el tutor marca si autoriza o no. Si falta una firma se registra como pendiente; no impide la inscripción.', { sz: 8.5, col: '#555555', a: 4 });
-    pf_listaFormatos_(pf_datos_(a, 'nuevo')).forEach(function (t) { var li = b.appendListItem(t); li.setGlyphType(DocumentApp.GlyphType.HOLLOW_BULLET); li.editAsText().setFontSize(10).setBold(true).setForegroundColor('#000000'); li.setSpacingAfter(2); });
+  // Arma la parte del comprobante (sin los formatos) con tamaño de letra multiplicado por k.
+  var armar = function (k) {
+    var fs = function (x) { return Math.max(7, Math.round(x * k)); };
+    var doc = DocumentApp.create('Comprobante ficha ' + ficha + ' ' + nombre), b = doc.getBody();
+    if (k < 1) b.setMarginTop(30).setMarginBottom(30).setMarginLeft(42).setMarginRight(42);
+    else b.setMarginTop(42).setMarginBottom(42).setMarginLeft(54).setMarginRight(54);
+    var st = {}; st[DocumentApp.Attribute.FONT_FAMILY] = 'Arial'; st[DocumentApp.Attribute.FONT_SIZE] = fs(10); b.setAttributes(st);
+    var p = function (t, o) { o = o || {}; var x = b.appendParagraph(t); x.setAlignment(o.c ? DocumentApp.HorizontalAlignment.CENTER : DocumentApp.HorizontalAlignment.LEFT);
+      x.editAsText().setFontSize(fs(o.sz || 10)).setBold(!!o.b).setForegroundColor(o.col || '#000000'); x.setSpacingAfter(Math.round((o.a == null ? 4 : o.a) * k)); return x; };
+    // setText no devuelve el párrafo: cada llamada va por separado
+    var p0 = b.getParagraphs()[0];
+    p0.setText(CYC.PLANTEL);
+    p0.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+    p0.editAsText().setBold(true).setFontSize(fs(11)).setForegroundColor('#6B1D2F');
+    p(CYC.DEPTO, { c: true, sz: 10, a: 10 });
+    p('COMPROBANTE DE FICHA DE PREINSCRIPCIÓN', { c: true, b: true, sz: 14, a: 10 });
+    var datos = [['Número de ficha', ficha], ['Aspirante', nombre], ['CURP', curp], [porOpcion ? 'Carrera (1.ª opción)' : 'Carrera asignada', carrera],
+      ['Fecha de la cita', cita ? cyc_fechaLarga_(cyc_iso_(cita.FECHA_CITA)) : 'Sin cita: acude en horario de ventanilla'], ['Horario', cita ? String(cita.HORARIO_CITA) : ''],
+      ['Lugar', G.LUGAR], ['Folder', folder]].filter(function (r) { return r[1]; });
+    var tb = b.appendTable(datos); tb.setBorderColor('#B8975A');
+    for (var i = 0; i < tb.getNumRows(); i++) { var c0 = tb.getRow(i).getCell(0); c0.setBackgroundColor('#F3E7EA').setWidth(150); c0.editAsText().setBold(true); }
+    tb.getRow(0).getCell(1).editAsText().setBold(true).setFontSize(fs(16)).setForegroundColor('#6B1D2F');
+    var seccion = function (titulo, nota, lista) {
+      if (!lista.length) return;
+      p('', { a: 2 }); p(titulo, { b: true, sz: 11, a: nota ? 2 : 4 }); if (nota) p(nota, { sz: 8.5, col: '#555555', a: 4 });
+      lista.forEach(function (d) {
+        var cop = +d.COPIAS || 0, orig = /^s/i.test(String(d.ORIGINAL));
+        // Las fotografías se entregan como piezas originales: no llevan copia ni cotejo
+        var esFoto = String(d.CLAVE_APP || '').trim().toLowerCase() === 'fotos' || /FOTOGRAF/.test(cyc_norm_(d.DOCUMENTO));
+        var como = esFoto ? (cop ? cop + (cop > 1 ? ' fotografías' : ' fotografía') : '')
+          : [orig ? 'original' + (cop ? ' para cotejo' : '') : '', cop ? cop + (cop > 1 ? ' copias' : ' copia') : ''].filter(String).join(' y ');
+        var li = b.appendListItem(d.DOCUMENTO + (como ? ' — ' + como : '') + (/^no$/i.test(String(d.OBLIGATORIO)) ? ' (opcional)' : ''));
+        li.setGlyphType(DocumentApp.GlyphType.HOLLOW_BULLET); li.editAsText().setBold(true).setFontSize(fs(10)); li.setSpacingAfter(1);
+        if (d.ESPECIFICACIONES) { var e = b.appendListItem(String(d.ESPECIFICACIONES)); e.setNestingLevel(1).setGlyphType(DocumentApp.GlyphType.BULLET); e.editAsText().setBold(false).setFontSize(fs(9)).setForegroundColor('#444444'); e.setSpacingAfter(3); }
+        var url = String(d.ENLACE_FORMATO || '').trim();
+        if (url) { var et = /consult/i.test(String(d.TIPO || '')) ? 'Consúltalo aquí: ' : 'Descarga el formato: '; var l = b.appendListItem(et + url); l.setNestingLevel(1).setGlyphType(DocumentApp.GlyphType.BULLET); var t = l.editAsText(); t.setFontSize(fs(9)).setBold(false).setForegroundColor('#1F5F8B'); t.setLinkUrl(et.length, et.length + url.length - 1, url); l.setSpacingAfter(3); }
+      });
+    };
+    var tipo = function (d) { var x = String(d.TIPO || '').toLowerCase(); return /consult/.test(x) ? 'q' : /consent/.test(x) ? 'c' : /formato|firma/.test(x) ? 'f' : 'd'; };
+    seccion('DOCUMENTOS QUE DEBES ENTREGAR', '', docs.filter(function (d) { return tipo(d) === 'd'; }));
+    seccion('FORMATOS PARA LLENAR Y FIRMAR', 'Imprímelos, llénalos con tinta azul y fírmalos tú y tu madre, padre o tutor.', docs.filter(function (d) { return tipo(d) === 'f'; }));
+    seccion('AUTORIZACIONES VOLUNTARIAS', 'No son requisito de inscripción. Puedes aceptarlas o no, y cambiar tu decisión después por escrito en Servicios Escolares.', docs.filter(function (d) { return tipo(d) === 'c'; }));
+      if (conFormatos) {
+      p('', { a: 2 }); p('FORMATOS QUE DEBES ENTREGAR FIRMADOS (vienen en las páginas siguientes, ya con tus datos)', { b: true, sz: 11, a: 2 });
+      p('Todos son de entrega obligatoria. Imprímelos y revisa los datos. Los llena y firma tu madre, padre o tutor (tú firmas solo donde se indica); en las autorizaciones, el tutor marca si autoriza o no. Si falta una firma se registra como pendiente; no impide la inscripción.', { sz: 8.5, col: '#555555', a: 4 });
+      pf_listaFormatos_(pf_datos_(a, 'nuevo')).forEach(function (t) { var li = b.appendListItem(t); li.setGlyphType(DocumentApp.GlyphType.HOLLOW_BULLET); li.editAsText().setFontSize(fs(10)).setBold(true).setForegroundColor('#000000'); li.setSpacingAfter(2); });
+    }
+    seccion('PARA CONSULTAR (no es necesario imprimir)', '', docs.filter(function (d) { return tipo(d) === 'q'; }));
+    if (G.INDICACIONES) { p('', { a: 2 }); p('INDICACIONES', { b: true, sz: 11 }); p(G.INDICACIONES, { sz: 9.5 }); }
+    p('', { a: 2 });
+    p('La inscripción es gratuita: ningún trámite se condiciona a pagos o cuotas. Que falte un documento no impide inscribirse; se registra como pendiente. ' +
+      'Tus datos se tratan conforme a la Ley General de Protección de Datos Personales en Posesión de Sujetos Obligados. ' +
+      'Generado el ' + Utilities.formatDate(new Date(), CYC.ZONA, "dd/MM/yyyy 'a las' HH:mm") + '.', { sz: 8, col: '#555555', a: 0 });
+    pf_limpiarFinal_(b);
+    doc.saveAndClose();
+    return doc;
+  };
+  // Evita una última hoja con pocos renglones: si el comprobante pasa de una hoja,
+  // se prueba una versión más compacta y se usa si ocupa menos hojas.
+  var doc = armar(1);
+  var hojas = cyc_hojasPdf_(doc);
+  if (hojas > 1) {
+    var compacto = armar(0.88);
+    if (cyc_hojasPdf_(compacto) < hojas) { DriveApp.getFileById(doc.getId()).setTrashed(true); doc = compacto; }
+    else DriveApp.getFileById(compacto.getId()).setTrashed(true);
   }
-  seccion('PARA CONSULTAR (no es necesario imprimir)', '', docs.filter(function (d) { return tipo(d) === 'q'; }));
-  if (G.INDICACIONES) { p('', { a: 2 }); p('INDICACIONES', { b: true, sz: 11 }); p(G.INDICACIONES, { sz: 9.5 }); }
-  p('', { a: 2 });
-  p('La inscripción es gratuita: ningún trámite se condiciona a pagos o cuotas. Que falte un documento no impide inscribirse; se registra como pendiente. ' +
-    'Tus datos se tratan conforme a la Ley General de Protección de Datos Personales en Posesión de Sujetos Obligados.', { sz: 8, col: '#555555' });
-  p('Generado el ' + Utilities.formatDate(new Date(), CYC.ZONA, "dd/MM/yyyy 'a las' HH:mm"), { sz: 8, col: '#777777' });
+  doc = DocumentApp.openById(doc.getId());
+  var b = doc.getBody();
   if (conFormatos) pf_agregarFormatos_(b, a, 'nuevo');
+  pf_limpiarFinal_(b);
   doc.saveAndClose();
 
   var pdf = DriveApp.getFileById(doc.getId()).getAs('application/pdf').setName('COMPROBANTE_FICHA_' + ficha + '_' + curp + '.pdf');
@@ -205,6 +225,11 @@ function generarComprobante(curp, opciones) {
   }
   return { ok: true, ficha: ficha, nombreArchivo: archivo.getName(), pdfBase64: Utilities.base64Encode(archivo.getBlob().getBytes()), enviadoA: envio,
     cita: cita ? { fecha: cyc_iso_(cita.FECHA_CITA), etiqueta: cyc_fechaLarga_(cyc_iso_(cita.FECHA_CITA)), horario: String(cita.HORARIO_CITA) } : null };
+}
+/** Número de hojas que ocupa un documento al convertirlo a PDF. */
+function cyc_hojasPdf_(doc) {
+  var pdf = DriveApp.getFileById(doc.getId()).getAs('application/pdf').getDataAsString();
+  return (pdf.match(/\/Type\s*\/Page[^s]/g) || []).length;
 }
 /* ---- carrera: color de folder y documentos que le tocan ---- */
 function cyc_norm_(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim(); }

@@ -338,10 +338,37 @@ function crearPlantillas() {
   return carpeta.getUrl();
 }
 
-/* copia el contenido de una plantilla al final del documento */
+/* ¿el elemento es un párrafo sin texto, sin imágenes y sin salto de página? */
+function pf_esVacio_(el) {
+  var T = DocumentApp.ElementType;
+  if (el.getType() !== T.PARAGRAPH) return false;
+  var par = el.asParagraph();
+  return !par.getText().trim() && !par.findElement(T.PAGE_BREAK) && !par.findElement(T.INLINE_IMAGE);
+}
+
+/*
+ * Quita los párrafos vacíos del final del documento para que no empujen
+ * uno o dos renglones a una hoja nueva. Docs exige un párrafo al final
+ * (sobre todo después de una tabla): ese último se deja de 1 punto.
+ */
+function pf_limpiarFinal_(b) {
+  while (b.getNumChildren() > 1 && pf_esVacio_(b.getChild(b.getNumChildren() - 1))) {
+    try { b.getChild(b.getNumChildren() - 1).removeFromParent(); } catch (e) { break; }
+  }
+  var ultimo = b.getChild(b.getNumChildren() - 1);
+  if (pf_esVacio_(ultimo)) {
+    var par = ultimo.asParagraph();
+    par.setSpacingBefore(0).setSpacingAfter(0).setLineSpacing(1);
+    par.editAsText().setFontSize(1);
+  }
+}
+
+/* copia el contenido de una plantilla al final del documento, sin sus renglones vacíos del final */
 function pf_copiar_(src, dst) {
   var T = DocumentApp.ElementType;
-  for (var i = 0; i < src.getNumChildren(); i++) {
+  var fin = src.getNumChildren();
+  while (fin > 0 && pf_esVacio_(src.getChild(fin - 1))) fin--;
+  for (var i = 0; i < fin; i++) {
     var el = src.getChild(i), t = el.getType();
     if (t === T.PARAGRAPH) dst.appendParagraph(el.copy().asParagraph());
     else if (t === T.LIST_ITEM) dst.appendListItem(el.copy().asListItem());
@@ -374,11 +401,13 @@ function pf_plantillasDe_(d) {
 function pf_agregarFormatos_(b, a, tipo) {
   var d = pf_datos_(a, tipo), docs = cyc_documentosDe_(d.carrera), P = pf_plantillasDe_(d);
   if (P.length) {
-    P.forEach(function (r) { b.appendPageBreak(); pf_copiar_(DocumentApp.openById(String(r.ID_DOC)).getBody(), b); });
+    P.forEach(function (r) { pf_limpiarFinal_(b); b.appendPageBreak(); pf_copiar_(DocumentApp.openById(String(r.ID_DOC)).getBody(), b); });
     pf_rellenar_(b, d, docs);
   } else {
     // sin plantillas todavía: usa los textos de este archivo
     var D = pf_doc_(b);
+    var salto = D.salto;
+    D.salto = function () { pf_limpiarFinal_(b); salto(); };
     D.salto(); pf_solicitud_(D, d, docs);
     D.salto(); pf_convivencia_(D, d);
     D.salto(); pf_utiles_(D, d);
@@ -415,6 +444,7 @@ function descargarFormatos(curp) {
     var el = b.getChild(i);
     if (el.getType() === DocumentApp.ElementType.PARAGRAPH && el.asParagraph().findElement(DocumentApp.ElementType.PAGE_BREAK)) { el.asParagraph().findElement(DocumentApp.ElementType.PAGE_BREAK).getElement().removeFromParent(); break; }
   }
+  pf_limpiarFinal_(b);
   doc.saveAndClose();
   var pdf = DriveApp.getFileById(doc.getId()).getAs('application/pdf').setName('FORMATOS_' + (tipo === 'reinscripcion' ? 'REINSCRIPCION_' : 'INSCRIPCION_') + (a.MATRICULA_NO_CONTROL || a.NO_FICHA || '') + '_' + curp + '.pdf');
   var archivo = cyc_carpeta_().createFile(pdf);

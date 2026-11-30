@@ -87,6 +87,47 @@ function carreraValida_(carrera) {
   return fila ? String(fila.NOMBRE_CARRERA).trim().toUpperCase() : '';
 }
 
+/*
+ * Fecha de nacimiento, edad, sexo y entidad a partir de la CURP.
+ * La misma lógica está en app.js (datosDeCurp), que solo la muestra para confirmar.
+ * Si cambias una, cambia la otra.
+ */
+const ENTIDADES_CURP = {
+  AS: 'AGUASCALIENTES', BC: 'BAJA CALIFORNIA', BS: 'BAJA CALIFORNIA SUR', CC: 'CAMPECHE', CL: 'COAHUILA',
+  CM: 'COLIMA', CS: 'CHIAPAS', CH: 'CHIHUAHUA', DF: 'CIUDAD DE MÉXICO', DG: 'DURANGO', GT: 'GUANAJUATO',
+  GR: 'GUERRERO', HG: 'HIDALGO', JC: 'JALISCO', MC: 'ESTADO DE MÉXICO', MN: 'MICHOACÁN', MS: 'MORELOS',
+  NT: 'NAYARIT', NL: 'NUEVO LEÓN', OC: 'OAXACA', PL: 'PUEBLA', QT: 'QUERÉTARO', QR: 'QUINTANA ROO',
+  SP: 'SAN LUIS POTOSÍ', SL: 'SINALOA', SR: 'SONORA', TC: 'TABASCO', TS: 'TAMAULIPAS', TL: 'TLAXCALA',
+  VZ: 'VERACRUZ', YN: 'YUCATÁN', ZS: 'ZACATECAS', NE: 'NACIDO(A) EN EL EXTRANJERO'
+};
+const SEXOS_CURP = { H: 'HOMBRE', M: 'MUJER', X: 'NO BINARIO' };
+
+function datosDeCurp_(curp) {
+  const c = String(curp || '').toUpperCase();
+  if (!/^[A-Z]{4}\d{6}[HMX][A-Z]{5}[A-Z\d]\d$/.test(c)) return null;
+  const anio = (/\d/.test(c.charAt(16)) ? 1900 : 2000) + Number(c.slice(4, 6));
+  const mes = Number(c.slice(6, 8));
+  const dia = Number(c.slice(8, 10));
+  const fecha = new Date(anio, mes - 1, dia);
+  if (fecha.getMonth() !== mes - 1 || fecha.getDate() !== dia) return null;
+  const hoy = new Date();
+  let edad = hoy.getFullYear() - anio;
+  if (hoy.getMonth() < mes - 1 || (hoy.getMonth() === mes - 1 && hoy.getDate() < dia)) edad--;
+  return {
+    fecha: fecha,
+    edad: edad,
+    sexo: SEXOS_CURP[c.charAt(10)] || '',
+    entidad: ENTIDADES_CURP[c.slice(11, 13)] || ''
+  };
+}
+
+/** Busca la secundaria por ID_SECUNDARIA en CAT_SECUNDARIAS. */
+function secundariaPorId_(id) {
+  const k = String(id || '').trim().toUpperCase();
+  if (!k) return null;
+  return leerCatalogoHoja_(HOJAS_SISTEMA.SECUNDARIAS).filter(s => String(s.ID_SECUNDARIA || '').trim().toUpperCase() === k)[0] || null;
+}
+
 function normalizarTextoCURP(texto) {
   return String(texto || '')
     .trim()
@@ -628,6 +669,11 @@ function guardarOActualizarAlumno_(data) {
     idAlumno = 'ALU-' + String(Math.max(datos.length, 1)).padStart(4, '0');
   }
 
+  const dc = datosDeCurp_(data.curp) || {};
+  const sec = secundariaPorId_(data.idSecundaria) || {};
+  const promedio = Number(data.promedioSecundaria);
+  const siNo = v => v === true ? 'SÍ' : (v === false ? 'NO' : '');
+
   const mapa = {
     'ID_ALUMNO': idAlumno,
     'NO_FICHA': "'" + noFicha, // con apóstrofo para que Sheets lo guarde como texto y conserve los ceros
@@ -651,6 +697,21 @@ function guardarOActualizarAlumno_(data) {
     'NOMBRE_SECUNDARIA_CAPTURADO': String(data.escuelaProcedencia || '').trim().toUpperCase(),
     'TIENE_BECA': data.tieneBeca === true ? 'SÍ' : (data.tieneBeca === false ? 'NO' : ''),
     'NOMBRE_BECA': data.tieneBeca === true ? String(data.nombreBeca || '').trim().toUpperCase() : (data.tieneBeca === false ? 'NINGUNA' : ''),
+    'FECHA_NACIMIENTO': dc.fecha || '',
+    'EDAD_ACTUAL': dc.edad == null ? '' : dc.edad,
+    'SEXO_CURP': dc.sexo || '',
+    'ENTIDAD_NACIMIENTO': dc.entidad || '',
+    'ID_SECUNDARIA': String(sec.ID_SECUNDARIA || '').trim(),
+    'TIPO_SECUNDARIA': String(sec.TIPO_SECUNDARIA || '').trim().toUpperCase(),
+    'SOSTENIMIENTO_SECUNDARIA': String(sec.SOSTENIMIENTO || '').trim().toUpperCase(),
+    'PROMEDIO_SECUNDARIA': promedio >= 6 && promedio <= 10 ? Math.round(promedio * 100) / 100 : '',
+    'CALLE_NUMERO_ALUMNO': String(data.calleNumero || '').trim().toUpperCase(),
+    'COLONIA_FRACC_ALUMNO': String(data.coloniaFracc || '').trim().toUpperCase(),
+    'CP_MUNICIPIO_ESTADO_ALUMNO': String(data.cpMunicipioEstado || '').trim().toUpperCase(),
+    'MISMA_DIRECCION_TUTOR': siNo(data.mismaDireccionTutor),
+    'DIRECCION_TUTOR_1': data.mismaDireccionTutor === true
+      ? [data.calleNumero, data.coloniaFracc, data.cpMunicipioEstado].filter(Boolean).join(', ').toUpperCase()
+      : String(data.direccionTutor || '').trim().toUpperCase(),
     'CORREO_ALUMNO': String(data.correoAlumno || '').trim().toLowerCase(),
     'TEL_ALUMNO_10D': String(data.telAlumno || '').trim(),
     'NOMBRE_TUTOR_1': String(data.nombreTutor || '').trim().toUpperCase(),

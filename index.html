@@ -35,6 +35,7 @@
           <input type="text" id="curp" maxlength="18" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="18 letras y números" />
         </div>
         <p id="curpEstado" class="nota hidden"></p>
+        <p id="curpDatos" class="nota hidden"></p>
         <div id="alertaControlEscolar" class="status-box err hidden"></div>
       </section>
 
@@ -71,6 +72,8 @@
           <h3><label for="secundariaSel">Secundaria de la que vienes</label></h3>
           <select id="secundariaSel" class="hidden"></select>
           <input type="text" id="secundariaOtra" class="mayus espacio-arriba hidden" autocomplete="off" placeholder="Nombre de la secundaria" />
+          <h3><label for="promedio">Promedio final de secundaria</label></h3>
+          <input type="text" id="promedio" class="corto" inputmode="decimal" maxlength="4" autocomplete="off" placeholder="Ej. 8.7" />
         </div>
 
         <div id="bloqueProcedencia" class="bloque hidden">
@@ -113,7 +116,25 @@
         </details>
       </section>
 
-      <!-- 6. Salud -->
+      <!-- 6. Domicilio -->
+      <section class="paso hidden" data-paso="domicilio">
+        <h2>Domicilio del alumno</h2>
+        <div class="grid-2">
+          <div class="field"><label for="calle">Calle y número</label><input type="text" id="calle" class="mayus" autocomplete="off" placeholder="Ej. AV. INDEPENDENCIA 120 INT. 3" /></div>
+          <div class="field"><label for="colonia">Colonia o fraccionamiento</label><input type="text" id="colonia" class="mayus" autocomplete="off" /></div>
+        </div>
+        <div class="field"><label for="cp">Código postal</label><input type="text" id="cp" class="corto" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="5 dígitos" /></div>
+
+        <h3>Municipio</h3>
+        <div class="opciones opciones-chicas" data-grupo="municipio"></div>
+        <input type="text" id="municipioOtro" class="mayus espacio-arriba hidden" autocomplete="off" placeholder="Municipio y estado" />
+
+        <h3>¿La madre, padre o tutor vive en el mismo domicilio?</h3>
+        <div class="opciones opciones-chicas" data-grupo="mismaDireccion"></div>
+        <input type="text" id="direccionTutor" class="mayus espacio-arriba hidden" autocomplete="off" placeholder="Calle, número, colonia, CP y municipio del tutor" />
+      </section>
+
+      <!-- 7. Salud -->
       <section class="paso hidden" data-paso="salud">
         <h2>Salud</h2>
         <h3>Tipo de sangre</h3>
