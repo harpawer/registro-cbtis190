@@ -397,7 +397,9 @@ async function consultarRegistro_(curp) {
         NOMBRE_SECUNDARIA_CAPTURADO: d.NOMBRE_SECUNDARIA_CAPTURADO || '',
         CARRERA_ASIGNADA: d.CARRERA_ASIGNADA || '',
         ESTATUS: `${d.ESTATUS_VALIDACION || ''} ${d.ESTATUS_DOCUMENTACION || ''}`.toUpperCase(),
-        MATERIAS_ADEUDADAS: Number(d.MATERIAS_ADEUDADAS || 0)
+        MATERIAS_ADEUDADAS: Number(d.MATERIAS_ADEUDADAS || 0),
+        NO_FICHA: String(d.NO_FICHA || '').trim(),
+        PERIODO_ULTIMA_INSCRIPCION: String(d.PERIODO_ULTIMA_INSCRIPCION || '').trim()
       };
       elPat.value = d.APELLIDO_PATERNO || elPat.value;
       elMat.value = d.APELLIDO_MATERNO || elMat.value;
@@ -419,10 +421,36 @@ async function consultarRegistro_(curp) {
   verificarControlEscolar();
 }
 
-/** Reingreso con baja temporal o más de 4 materias en la BD: se atiende en Control Escolar. */
+/**
+ * ¿La CURP ya hizo este trámite? Misma regla que yaTieneTramite_ en Codigo.gs:
+ * nuevo ingreso → ya existe el registro; reinscripción/reingreso → ya se registró en el periodo vigente.
+ */
+function yaTieneTramite() {
+  const r = registroPrecargado;
+  if (!r) return false;
+  if (E.tramite === 'NUEVO_INGRESO') return true;
+  return Boolean(catalogos.periodoReinscripcion) && r.PERIODO_ULTIMA_INSCRIPCION === catalogos.periodoReinscripcion;
+}
+
+function textoYaRegistrado(ficha) {
+  return (ficha ? `Ya tienes la ficha ${ficha}. ` : 'Ya tienes un registro en este periodo. ') +
+    'Para cualquier cambio acude a la Ventanilla de Servicios Escolares.';
+}
+
+/**
+ * Bloqueos del paso de CURP:
+ *   - ya tiene ficha o registro en este periodo → ventanilla (no se sobrescribe desde el formulario);
+ *   - reingreso con baja temporal o más de 4 materias en la BD → Control Escolar.
+ */
 function verificarControlEscolar() {
   const caja = $('alertaControlEscolar');
   const r = registroPrecargado;
+  if (yaTieneTramite()) {
+    caja.textContent = textoYaRegistrado(r.NO_FICHA);
+    mostrar(caja, true);
+    mostrar($('curpEstado'), false);
+    return false;
+  }
   const bloqueo = E.tramite === 'REINGRESO' && r &&
     (r.ESTATUS.includes('BAJA TEMPORAL') || r.ESTATUS.includes('BAJA_TEMPORAL') || r.MATERIAS_ADEUDADAS > 4);
   if (bloqueo) {
@@ -437,7 +465,7 @@ async function validarPasoCurp() {
   if (c.length !== 18) return 'La CURP lleva 18 letras y números.';
   if (!CURP_REGEX.test(c) || !datosDeCurp(c)) return 'Esta CURP no tiene el formato correcto. Revísala.';
   await buscarRegistro(c); // espera la búsqueda si sigue en curso
-  if (!verificarControlEscolar()) return 'No es posible continuar en línea. Acude a Control Escolar.';
+  if (!verificarControlEscolar()) return yaTieneTramite() ? 'No es posible continuar en línea.' : 'No es posible continuar en línea. Acude a Control Escolar.';
   return '';
 }
 
@@ -1028,6 +1056,7 @@ async function cargarCatalogos_() {
       nombre: String(b.NOMBRE_ESCUELA || '').trim(),
       subsistema: String(b.SUBSISTEMA || '').trim().toUpperCase()
     })).filter(b => b.nombre).sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'));
+    catalogos.periodoReinscripcion = String((json.periodos && json.periodos.reinscripcion && json.periodos.reinscripcion.periodo) || '').trim();
     catalogos.cargado = true;
     if (pasosVisibles()[pasoActual].id === 'escuela') prepararPasoEscuela();
   } catch (err) {

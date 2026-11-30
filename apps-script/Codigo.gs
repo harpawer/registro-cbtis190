@@ -121,6 +121,19 @@ function datosDeCurp_(curp) {
   };
 }
 
+/**
+ * ¿La CURP ya hizo este trámite?
+ *   Nuevo ingreso: basta con que exista el registro.
+ *   Reinscripción y reingreso: el registro existe y su último periodo es el periodo de reinscripción vigente
+ *   (los alumnos de periodos anteriores sí pueden reinscribirse).
+ */
+function yaTieneTramite_(alumno, tramite) {
+  if (!alumno || !alumno.encontrado) return false;
+  if (tramite === 'NUEVO_INGRESO') return true;
+  const vigente = String(leerConfigGeneral_().PERIODO_REINSCRIPCION || '').trim();
+  return Boolean(vigente) && String(alumno.PERIODO_ULTIMA_INSCRIPCION || '').trim() === vigente;
+}
+
 /** Busca la secundaria por ID_SECUNDARIA en CAT_SECUNDARIAS. */
 function secundariaPorId_(id) {
   const k = String(id || '').trim().toUpperCase();
@@ -501,6 +514,18 @@ function guardarRegistroConCandado_(e) {
   const alumnoExistente = buscarAlumnoPorClave_(curp);
   const tramite = String(payload.tramite || 'NUEVO_INGRESO').toUpperCase();
 
+  // Un registro existente no se sobrescribe desde el formulario público (regla 3 de privacidad).
+  if (yaTieneTramite_(alumnoExistente, tramite)) {
+    const ficha = String(alumnoExistente.NO_FICHA || '').trim();
+    return {
+      ok: false,
+      yaRegistrado: true,
+      noFicha: ficha,
+      mensaje: (ficha ? 'Ya tienes la ficha ' + ficha + '. ' : 'Ya tienes un registro en este periodo. ') +
+        'Para cualquier cambio acude a la Ventanilla de Servicios Escolares.'
+    };
+  }
+
   if (tramite === 'REINGRESO') {
     const reg = evaluarRegularidadReingreso_(alumnoExistente.encontrado ? alumnoExistente : null, payload);
     if (!reg.regular) {
@@ -719,7 +744,9 @@ function guardarOActualizarAlumno_(data) {
     'TEL_TUTOR_1_10D': String(data.telTutor || '').trim(),
     'CORREO_TUTOR_1': String(data.correoTutor || '').trim().toLowerCase(),
     'ULTIMA_ACTUALIZACION': ahora,
-    'PERIODO_ULTIMA_INSCRIPCION': cfg.PERIODO_REINSCRIPCION || ''
+    'PERIODO_ULTIMA_INSCRIPCION': String(data.tramite || '').toUpperCase() === 'NUEVO_INGRESO'
+      ? (cfg.PERIODO_NUEVO_INGRESO || '')
+      : (cfg.PERIODO_REINSCRIPCION || '')
   };
 
   if (filaExistente > 0) {
