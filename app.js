@@ -1,4 +1,4 @@
-const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxm0W_lNP1fyDmFTKxpNKuZxxU1z7ucfEnVakoqu9V-P597MuCNiZJwSYlKc4aSBHfR/exec';
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxkudwSLSdjd8bLwRtnuv74i5w4v3HC4dGs1bc6UX9cDBTEpAWN1hr6dF0xXpCUh8MUOA/exec';
 
 function normalizarTextoCURP(texto) {
   return String(texto || '')
