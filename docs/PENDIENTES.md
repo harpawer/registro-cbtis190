@@ -35,6 +35,8 @@ _Los puntos 21 y 22 se resolvieron en el rediseño del formulario por pasos (ram
 22. Hay lógica duplicada: la lista de documentos está fija en `app.js` y las carreras en `index.html`. Deben cargarse con `action=documentos` y `action=catalogos`.
 
 ## D. Mejoras
+_Los puntos 23 y 24 se resolvieron: el servidor deriva fecha de nacimiento, edad, sexo y entidad de la CURP (`datosDeCurp_`), y el formulario pide domicilio del alumno y del tutor y el promedio de secundaria._
+
 23. Derivar fecha de nacimiento, sexo y entidad de nacimiento a partir de la CURP: las usan los formatos, pero el formulario no las captura.
 24. Domicilio del alumno y del tutor, y promedio de secundaria: los formatos los usan, pero el formulario no los pide.
 25. Usar `INSCRIPCIONES_PERIODO` para el semestre al que se inscribe, en lugar de `SEMESTRE_ACTUAL`.

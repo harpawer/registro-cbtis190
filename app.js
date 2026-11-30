@@ -114,6 +114,8 @@ const E = {
   semestres: [],
   tipoProcedencia: '',
   tieneBeca: '',
+  municipio: '',
+  mismaDireccion: '',
   parentescoTutor: '',
   tipoSangre: '',
   institucionSalud: '',
@@ -228,6 +230,7 @@ const PASOS = [
   { id: 'nombre', validar: validarPasoNombre },
   { id: 'escuela', validar: validarPasoEscuela },
   { id: 'contacto', validar: validarPasoContacto },
+  { id: 'domicilio', validar: validarPasoDomicilio },
   { id: 'salud', validar: validarPasoSalud },
   { id: 'cita', visible: () => agenda.length > 0, validar: () => (E.citaFecha && E.citaHorario) ? '' : 'Elige día y horario.' },
   { id: 'revisar', validar: () => $('aceptoPrivacidad').checked ? '' : 'Marca la casilla del Aviso de Privacidad para enviar.' }
@@ -295,6 +298,52 @@ dibujarOpciones('tramite', TRAMITES, {
 
 /* ================== Paso: CURP ================== */
 
+/*
+ * Fecha de nacimiento, sexo y entidad a partir de la CURP.
+ * La misma lógica está en Codigo.gs (datosDeCurp_), que es la que se guarda en la hoja.
+ * Si cambias una, cambia la otra.
+ */
+const ENTIDADES_CURP = {
+  AS: 'AGUASCALIENTES', BC: 'BAJA CALIFORNIA', BS: 'BAJA CALIFORNIA SUR', CC: 'CAMPECHE', CL: 'COAHUILA',
+  CM: 'COLIMA', CS: 'CHIAPAS', CH: 'CHIHUAHUA', DF: 'CIUDAD DE MÉXICO', DG: 'DURANGO', GT: 'GUANAJUATO',
+  GR: 'GUERRERO', HG: 'HIDALGO', JC: 'JALISCO', MC: 'ESTADO DE MÉXICO', MN: 'MICHOACÁN', MS: 'MORELOS',
+  NT: 'NAYARIT', NL: 'NUEVO LEÓN', OC: 'OAXACA', PL: 'PUEBLA', QT: 'QUERÉTARO', QR: 'QUINTANA ROO',
+  SP: 'SAN LUIS POTOSÍ', SL: 'SINALOA', SR: 'SONORA', TC: 'TABASCO', TS: 'TAMAULIPAS', TL: 'TLAXCALA',
+  VZ: 'VERACRUZ', YN: 'YUCATÁN', ZS: 'ZACATECAS', NE: 'NACIDO(A) EN EL EXTRANJERO'
+};
+const SEXOS_CURP = { H: 'HOMBRE', M: 'MUJER', X: 'NO BINARIO' };
+
+function datosDeCurp(curp) {
+  const c = String(curp || '').toUpperCase();
+  if (!CURP_REGEX.test(c)) return null;
+  const siglo = /\d/.test(c.charAt(16)) ? 1900 : 2000;
+  const anio = siglo + Number(c.slice(4, 6));
+  const mes = Number(c.slice(6, 8));
+  const dia = Number(c.slice(8, 10));
+  const fecha = new Date(anio, mes - 1, dia);
+  if (fecha.getMonth() !== mes - 1 || fecha.getDate() !== dia) return null; // fecha imposible (31 de febrero, mes 13…)
+  return {
+    fecha: `${String(dia).padStart(2, '0')}/${String(mes).padStart(2, '0')}/${anio}`,
+    sexo: SEXOS_CURP[c.charAt(10)] || '',
+    entidad: ENTIDADES_CURP[c.slice(11, 13)] || ''
+  };
+}
+
+function capitalizar(t) {
+  const menores = new Set(['de', 'del', 'la', 'las', 'los', 'el', 'en', 'y']);
+  return String(t || '').toLowerCase().split(' ')
+    .map((w, i) => (i > 0 && menores.has(w)) ? w : w.replace(/^(\(?)(\p{L})/u, (m, a, b) => a + b.toUpperCase()))
+    .join(' ');
+}
+
+function mostrarDatosCurp() {
+  const el = $('curpDatos');
+  const d = datosDeCurp(elCurp.value);
+  if (!d) { mostrar(el, false); return; }
+  el.textContent = `Nació el ${d.fecha} · ${capitalizar(d.sexo)} · ${capitalizar(d.entidad)}`;
+  mostrar(el, true);
+}
+
 const elCurp = $('curp');
 const elPat = $('apellidoPaterno');
 const elMat = $('apellidoMaterno');
@@ -304,8 +353,9 @@ elCurp.addEventListener('input', () => {
   elCurp.value = elCurp.value.toUpperCase().replace(/[^A-Z0-9Ñ]/g, '').replace(/Ñ/g, 'X');
   ocultarError();
   const nota = $('curpEstado');
+  mostrarDatosCurp();
   if (elCurp.value.length === 18) {
-    if (!CURP_REGEX.test(elCurp.value)) {
+    if (!CURP_REGEX.test(elCurp.value) || !datosDeCurp(elCurp.value)) {
       nota.className = 'nota err';
       nota.textContent = 'Esta CURP no tiene el formato correcto. Revísala.';
     } else {
@@ -347,7 +397,9 @@ async function consultarRegistro_(curp) {
         NOMBRE_SECUNDARIA_CAPTURADO: d.NOMBRE_SECUNDARIA_CAPTURADO || '',
         CARRERA_ASIGNADA: d.CARRERA_ASIGNADA || '',
         ESTATUS: `${d.ESTATUS_VALIDACION || ''} ${d.ESTATUS_DOCUMENTACION || ''}`.toUpperCase(),
-        MATERIAS_ADEUDADAS: Number(d.MATERIAS_ADEUDADAS || 0)
+        MATERIAS_ADEUDADAS: Number(d.MATERIAS_ADEUDADAS || 0),
+        NO_FICHA: String(d.NO_FICHA || '').trim(),
+        PERIODO_ULTIMA_INSCRIPCION: String(d.PERIODO_ULTIMA_INSCRIPCION || '').trim()
       };
       elPat.value = d.APELLIDO_PATERNO || elPat.value;
       elMat.value = d.APELLIDO_MATERNO || elMat.value;
@@ -369,10 +421,36 @@ async function consultarRegistro_(curp) {
   verificarControlEscolar();
 }
 
-/** Reingreso con baja temporal o más de 4 materias en la BD: se atiende en Control Escolar. */
+/**
+ * ¿La CURP ya hizo este trámite? Misma regla que yaTieneTramite_ en Codigo.gs:
+ * nuevo ingreso → ya existe el registro; reinscripción/reingreso → ya se registró en el periodo vigente.
+ */
+function yaTieneTramite() {
+  const r = registroPrecargado;
+  if (!r) return false;
+  if (E.tramite === 'NUEVO_INGRESO') return true;
+  return Boolean(catalogos.periodoReinscripcion) && r.PERIODO_ULTIMA_INSCRIPCION === catalogos.periodoReinscripcion;
+}
+
+function textoYaRegistrado(ficha) {
+  return (ficha ? `Ya tienes la ficha ${ficha}. ` : 'Ya tienes un registro en este periodo. ') +
+    'Para cualquier cambio acude a la Ventanilla de Servicios Escolares.';
+}
+
+/**
+ * Bloqueos del paso de CURP:
+ *   - ya tiene ficha o registro en este periodo → ventanilla (no se sobrescribe desde el formulario);
+ *   - reingreso con baja temporal o más de 4 materias en la BD → Control Escolar.
+ */
 function verificarControlEscolar() {
   const caja = $('alertaControlEscolar');
   const r = registroPrecargado;
+  if (yaTieneTramite()) {
+    caja.textContent = textoYaRegistrado(r.NO_FICHA);
+    mostrar(caja, true);
+    mostrar($('curpEstado'), false);
+    return false;
+  }
   const bloqueo = E.tramite === 'REINGRESO' && r &&
     (r.ESTATUS.includes('BAJA TEMPORAL') || r.ESTATUS.includes('BAJA_TEMPORAL') || r.MATERIAS_ADEUDADAS > 4);
   if (bloqueo) {
@@ -385,9 +463,9 @@ function verificarControlEscolar() {
 async function validarPasoCurp() {
   const c = elCurp.value;
   if (c.length !== 18) return 'La CURP lleva 18 letras y números.';
-  if (!CURP_REGEX.test(c)) return 'Esta CURP no tiene el formato correcto. Revísala.';
+  if (!CURP_REGEX.test(c) || !datosDeCurp(c)) return 'Esta CURP no tiene el formato correcto. Revísala.';
   await buscarRegistro(c); // espera la búsqueda si sigue en curso
-  if (!verificarControlEscolar()) return 'No es posible continuar en línea. Acude a Control Escolar.';
+  if (!verificarControlEscolar()) return yaTieneTramite() ? 'No es posible continuar en línea.' : 'No es posible continuar en línea. Acude a Control Escolar.';
   return '';
 }
 
@@ -477,7 +555,7 @@ function prepararPasoEscuela() {
   // Secundaria (nuevo ingreso) o procedencia (reinscripción / reingreso sin registro)
   const pideSecundaria = E.tramite === 'NUEVO_INGRESO';
   mostrar($('bloqueSecundaria'), pideSecundaria);
-  if (pideSecundaria) llenarSelectorEscuela('secundariaSel', 'secundariaOtra', catalogos.secundarias, 'Elige tu secundaria');
+  if (pideSecundaria) llenarSelectorEscuela('secundariaSel', 'secundariaOtra', catalogos.secundarias.map(s => s.nombre), 'Elige tu secundaria');
 
   const pideProcedencia = esReins() && !curpExisteEnBD;
   mostrar($('bloqueProcedencia'), pideProcedencia);
@@ -499,7 +577,9 @@ function prepararBeca() {
     mostrar($('becaOtra'), false);
     return;
   }
-  llenarSelectorEscuela('becaSel', 'becaOtra', catalogos.becas, 'Elige tu beca');
+  const nivel = E.tramite === 'NUEVO_INGRESO' ? 'SECUNDARIA' : 'BACHILLERATO';
+  const becas = catalogos.becas.filter(b => !b.nivel || b.nivel === nivel).map(b => b.nombre);
+  llenarSelectorEscuela('becaSel', 'becaOtra', becas, 'Elige tu beca');
 }
 
 /* Lista de escuelas con la opción "Otra" al final; solo con "Otra" se escribe el nombre. */
@@ -563,6 +643,7 @@ function validarPasoEscuela() {
   if (E.tramite === 'NUEVO_INGRESO') {
     if ($('secundariaSel').value === '' && !$('secundariaSel').classList.contains('hidden')) return 'Elige tu secundaria.';
     if (!valorEscuela('secundariaSel', 'secundariaOtra')) return 'Escribe el nombre de tu secundaria.';
+    if (promedio() === null) return 'Escribe tu promedio de secundaria, de 6.0 a 10.0.';
   }
   if (esReins() && !curpExisteEnBD) {
     if (!E.tipoProcedencia) return 'Elige de qué tipo de escuela vienes.';
@@ -574,6 +655,55 @@ function validarPasoEscuela() {
     if ($('becaSel').value === '' && !$('becaSel').classList.contains('hidden')) return 'Elige tu beca.';
     if (!valorEscuela('becaSel', 'becaOtra')) return 'Escribe el nombre de tu beca.';
   }
+  return '';
+}
+
+/** Promedio de secundaria como número de 6.0 a 10.0 con un decimal, o null si no es válido. */
+function promedio() {
+  const t = val('promedio').replace(',', '.');
+  if (!/^\d{1,2}(\.\d{1,2})?$/.test(t)) return null;
+  const n = Number(t);
+  return n >= 6 && n <= 10 ? Math.round(n * 100) / 100 : null;
+}
+
+$('promedio').addEventListener('input', () => {
+  const el = $('promedio');
+  el.value = el.value.replace(/[^\d.,]/g, '').slice(0, 4);
+});
+
+/* ================== Paso: domicilio ================== */
+
+const MUNICIPIOS = ['BOCA DEL RÍO', 'VERACRUZ', 'MEDELLÍN DE BRAVO', 'ALVARADO']
+  .map(m => ({ valor: m, texto: capitalizar(m) }))
+  .concat([{ valor: 'OTRO', texto: 'Otro' }]);
+
+dibujarOpciones('municipio', MUNICIPIOS, {
+  alCambiar: (v) => {
+    mostrar($('municipioOtro'), v === 'OTRO');
+    if (v === 'OTRO') $('municipioOtro').focus();
+  }
+});
+dibujarOpciones('mismaDireccion', [{ valor: 'SI', texto: 'Sí' }, { valor: 'NO', texto: 'No' }], {
+  alCambiar: (v) => {
+    mostrar($('direccionTutor'), v === 'NO');
+    if (v === 'NO') $('direccionTutor').focus();
+  }
+});
+
+$('cp').addEventListener('input', () => { $('cp').value = $('cp').value.replace(/\D/g, '').slice(0, 5); });
+
+function municipioEstado() {
+  return E.municipio === 'OTRO' ? mayus(val('municipioOtro')) : `${E.municipio}, VERACRUZ`;
+}
+
+function validarPasoDomicilio() {
+  if (!val('calle')) return 'Escribe la calle y el número.';
+  if (!val('colonia')) return 'Escribe la colonia o fraccionamiento.';
+  if (!/^\d{5}$/.test(val('cp'))) return 'El código postal lleva 5 dígitos.';
+  if (!E.municipio) return 'Elige el municipio.';
+  if (E.municipio === 'OTRO' && !val('municipioOtro')) return 'Escribe el municipio y el estado.';
+  if (!E.mismaDireccion) return 'Contesta si el tutor vive en el mismo domicilio.';
+  if (E.mismaDireccion === 'NO' && !val('direccionTutor')) return 'Escribe el domicilio del tutor.';
   return '';
 }
 
@@ -684,8 +814,10 @@ function dibujarResumen() {
     ['Alumno', mayus([elPat.value, elMat.value, elNom.value].filter(Boolean).join(' '))],
     ['Especialidad', E.carrera],
     ['Semestre', E.semestres.join(', ')],
+    ...(E.tramite === 'NUEVO_INGRESO' ? [['Promedio', String(promedio() ?? '')]] : []),
     ['Beca', E.tieneBeca === 'SI' ? valorEscuela('becaSel', 'becaOtra') : 'No'],
     ['Tutor', `${mayus(val('nombreTutor'))} · ${val('telTutor')}`],
+    ['Domicilio', `${mayus(val('calle'))}, ${mayus(val('colonia'))}, ${val('cp')}, ${municipioEstado()}`],
     ['Tipo de sangre', textoDe(SANGRE, E.tipoSangre)]
   ];
   if (E.citaFecha) {
@@ -722,6 +854,15 @@ function construirPayload() {
     // materiasAdeudadas y bajaTemporal no se envían: el servidor usa el dato de la BD.
     escuelaProcedencia: procedencia,
     tipoProcedencia: esReins() && !curpExisteEnBD ? E.tipoProcedencia : '',
+    idSecundaria: (E.tramite === 'NUEVO_INGRESO' && !curpExisteEnBD)
+      ? ((catalogos.secundarias.find(s => s.nombre === $('secundariaSel').value) || {}).id || '')
+      : '',
+    promedioSecundaria: E.tramite === 'NUEVO_INGRESO' ? promedio() : '',
+    calleNumero: mayus(val('calle')),
+    coloniaFracc: mayus(val('colonia')),
+    cpMunicipioEstado: `${val('cp')}, ${municipioEstado()}`,
+    mismaDireccionTutor: E.mismaDireccion === 'SI',
+    direccionTutor: E.mismaDireccion === 'NO' ? mayus(val('direccionTutor')) : '',
     tieneBeca: E.tieneBeca === 'SI',
     nombreBeca: E.tieneBeca === 'SI' ? valorEscuela('becaSel', 'becaOtra') : '',
     carreraAsignada: E.carrera,
@@ -902,12 +1043,20 @@ async function cargarCatalogos_() {
       .map(c => String(c.NOMBRE_CARRERA || '').trim().toUpperCase())
       .filter(Boolean);
     catalogos.semestresReinscripcion = Array.isArray(json.semestresReinscripcion) ? json.semestresReinscripcion : [];
-    catalogos.secundarias = (json.secundarias || []).filter(activo).filter(noEsOtra).map(nombreSecundaria).filter(Boolean);
-    catalogos.becas = (json.becas || []).filter(activo).map(b => String(b.NOMBRE_BECA || '').trim()).filter(Boolean);
+    catalogos.secundarias = (json.secundarias || []).filter(activo).filter(noEsOtra)
+      .map(s => ({ id: String(s.ID_SECUNDARIA || '').trim(), nombre: nombreSecundaria(s) }))
+      .filter(s => s.nombre)
+      .sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'));
+    // NIVEL: SECUNDARIA (nuevo ingreso), BACHILLERATO (reinscripción y reingreso) o vacío (ambos)
+    catalogos.becas = (json.becas || []).filter(activo)
+      .map(b => ({ nombre: String(b.NOMBRE_BECA || '').trim(), nivel: String(b.NIVEL || '').trim().toUpperCase() }))
+      .filter(b => b.nombre && !/^OTRA\b/i.test(b.nombre))
+      .sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'));
     catalogos.bachilleratos = (json.bachilleratos || []).filter(activo).map(b => ({
       nombre: String(b.NOMBRE_ESCUELA || '').trim(),
       subsistema: String(b.SUBSISTEMA || '').trim().toUpperCase()
-    })).filter(b => b.nombre);
+    })).filter(b => b.nombre).sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'));
+    catalogos.periodoReinscripcion = String((json.periodos && json.periodos.reinscripcion && json.periodos.reinscripcion.periodo) || '').trim();
     catalogos.cargado = true;
     if (pasosVisibles()[pasoActual].id === 'escuela') prepararPasoEscuela();
   } catch (err) {
