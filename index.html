@@ -68,15 +68,23 @@
         </div>
 
         <div id="bloqueSecundaria" class="bloque hidden">
-          <h3><label for="secundaria">Secundaria de la que vienes</label></h3>
-          <input type="text" id="secundaria" class="mayus" list="listaSecundarias" autocomplete="off" placeholder="Empieza a escribir y elige" />
-          <datalist id="listaSecundarias"></datalist>
+          <h3><label for="secundariaSel">Secundaria de la que vienes</label></h3>
+          <select id="secundariaSel" class="hidden"></select>
+          <input type="text" id="secundariaOtra" class="mayus espacio-arriba hidden" autocomplete="off" placeholder="Nombre de la secundaria" />
         </div>
 
         <div id="bloqueProcedencia" class="bloque hidden">
           <h3>Escuela de procedencia</h3>
           <div class="opciones opciones-chicas" data-grupo="tipoProcedencia"></div>
-          <input type="text" id="escuelaProcedencia" class="mayus espacio-arriba" autocomplete="off" placeholder="Nombre de la escuela" />
+          <select id="bachilleratoSel" class="espacio-arriba hidden" aria-label="Escuela de procedencia"></select>
+          <input type="text" id="escuelaProcedencia" class="mayus espacio-arriba hidden" autocomplete="off" placeholder="Nombre de la escuela" />
+        </div>
+
+        <div class="bloque">
+          <h3>¿Tienes alguna beca?</h3>
+          <div class="opciones opciones-chicas" data-grupo="tieneBeca"></div>
+          <select id="becaSel" class="espacio-arriba hidden" aria-label="Beca"></select>
+          <input type="text" id="becaOtra" class="mayus espacio-arriba hidden" autocomplete="off" placeholder="Nombre de la beca" />
         </div>
       </section>
 
