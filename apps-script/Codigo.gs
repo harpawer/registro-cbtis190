@@ -548,6 +548,10 @@ function guardarRegistroConCandado_(e) {
     return { ok: false, mensaje: 'Los alumnos de CONALEP deben tramitar Nuevo ingreso.' };
   }
 
+  // Tres contactos de emergencia obligatorios (misma regla en app.js).
+  const errContactos = validarContactos_(payload);
+  if (errContactos) return { ok: false, mensaje: errContactos };
+
   // Un registro existente no se sobrescribe desde el formulario público (regla 3 de privacidad).
   if (yaTieneTramite_(alumnoExistente, tramite, curp)) {
     const ficha = String(alumnoExistente.NO_FICHA || '').trim();
@@ -851,6 +855,32 @@ function guardarOActualizarAlumno_(data) {
   }
 }
 
+/** Contacto 1 = tutor que inscribe; 2 y 3 = adultos autorizados. Ninguno es el alumno ni comparte celular. */
+function validarContactos_(p) {
+  const tel10 = /^\d{10}$/;
+  const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/\s+/).filter(String).sort().join(' ');
+  const alumno = norm([p.apellidoPaterno, p.apellidoMaterno, p.nombres].join(' '));
+  const telAlumno = String(p.telAlumno || '').trim();
+  const c = [
+    { nombre: p.nombreTutor, tel: p.telTutor },
+    { nombre: p.contactoEmerg2Nombre, tel: p.contactoEmerg2Tel },
+    { nombre: p.contactoEmerg3Nombre, tel: p.contactoEmerg3Tel }
+  ].map(x => ({ nombre: norm(x.nombre), tel: String(x.tel || '').trim() }));
+  for (let i = 0; i < c.length; i++) {
+    if (!c[i].nombre || !tel10.test(c[i].tel)) return 'Faltan datos del contacto ' + (i + 1) + ': se piden 3 contactos con nombre y celular de 10 dígitos.';
+    if (c[i].nombre === alumno) return 'El contacto ' + (i + 1) + ' no puede ser el mismo alumno.';
+    if (c[i].tel === telAlumno) return 'El celular del contacto ' + (i + 1) + ' no puede ser el mismo que el del alumno.';
+    for (let j = 0; j < i; j++) {
+      if (c[i].nombre === c[j].nombre || c[i].tel === c[j].tel) return 'Los contactos ' + (j + 1) + ' y ' + (i + 1) + ' se repiten. Se piden 3 personas distintas, cada una con su celular.';
+    }
+  }
+  if (!(p.autorizaContactos && p.autorizaContactos.marcada === true)) return 'Falta que la madre, padre o tutor autorice a los contactos 2 y 3.';
+  return '';
+}
+
+/** Antepone un apóstrofo si el texto empieza con = + - @, para que Sheets no lo lea como fórmula. */
+function celda_(v) { const t = String(v == null ? '' : v).trim(); return /^[=+\-@]/.test(t) ? "'" + t : t; }
+
 function guardarOActualizarSalud_(data) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const hoja = ss.getSheetByName(HOJAS_SISTEMA.SALUD);
@@ -882,6 +912,11 @@ function guardarOActualizarSalud_(data) {
   const tieneCondicion = (data.enfermedadesCronicas && String(data.enfermedadesCronicas).toUpperCase() !== 'NINGUNA') ||
     (data.alergias && String(data.alergias).toUpperCase() !== 'NINGUNA');
 
+  const autoriza = Boolean(data.autorizaContactos && data.autorizaContactos.marcada === true);
+  const fechaAutoriza = autoriza && data.autorizaContactos.fechaHora
+    ? Utilities.formatDate(new Date(data.autorizaContactos.fechaHora), 'America/Mexico_City', 'yyyy-MM-dd HH:mm:ss')
+    : '';
+
   const mapa = {
     'ID_SALUD': idSalud,
     'CURP': data.curp,
@@ -890,9 +925,15 @@ function guardarOActualizarSalud_(data) {
     'CONTACTO_EMERG_1_NOMBRE': String(data.nombreTutor || '').trim().toUpperCase(),
     'CONTACTO_EMERG_1_PARENTESCO': String(data.parentescoTutor || 'TUTOR').trim().toUpperCase(),
     'CONTACTO_EMERG_1_TEL_10D': String(data.telTutor || '').trim(),
-    'CONTACTO_EMERG_2_NOMBRE': String(data.contactoEmerg2Nombre || '').trim().toUpperCase(),
-    'CONTACTO_EMERG_2_PARENTESCO': String(data.contactoEmerg2Parentesco || '').trim().toUpperCase(),
+    'CONTACTO_EMERG_2_NOMBRE': celda_(String(data.contactoEmerg2Nombre || '').toUpperCase()),
+    'CONTACTO_EMERG_2_PARENTESCO': celda_(String(data.contactoEmerg2Parentesco || '').toUpperCase()),
     'CONTACTO_EMERG_2_TEL_10D': String(data.contactoEmerg2Tel || '').trim(),
+    'CONTACTO_EMERG_3_NOMBRE': celda_(String(data.contactoEmerg3Nombre || '').toUpperCase()),
+    'CONTACTO_EMERG_3_PARENTESCO': celda_(String(data.contactoEmerg3Parentesco || '').toUpperCase()),
+    'CONTACTO_EMERG_3_TEL_10D': String(data.contactoEmerg3Tel || '').trim(),
+    // Lo que marcó el tutor, tal como llegó (regla 4 de privacidad): autoriza a los contactos 2 y 3 y la atención de emergencia
+    'AUTORIZA_CONTACTOS_RECOGER': autoriza ? 'SÍ' : 'NO',
+    'FECHA_AUTORIZA_CONTACTOS': autoriza ? fechaAutoriza : '',
     'TIENE_CONDICION_MEDICA': tieneCondicion ? 'Sí' : 'No',
     'ENFERMEDADES_CRONICAS': String(data.enfermedadesCronicas || 'NINGUNA').trim().toUpperCase(),
     'ALERGIAS': String(data.alergias || 'NINGUNA').trim().toUpperCase(),
@@ -904,7 +945,7 @@ function guardarOActualizarSalud_(data) {
     'NO_AFILIACION': String(data.noAfiliacion || 'NO TIENE').trim().toUpperCase(),
     'HOSPITAL_ATENCION_ALTERNA': String(data.hospitalAlterno || 'NINGUNO').trim().toUpperCase(),
     'CONSENTIMIENTO_DATOS_PERSONALES': 'SÍ',
-    'CONSENTIMIENTO_ATENCION_EMERGENCIA': 'SÍ',
+    'CONSENTIMIENTO_ATENCION_EMERGENCIA': autoriza ? 'SÍ' : 'NO',
     'NOMBRE_FIRMANTE_TUTOR': String(data.nombreTutor || '').trim().toUpperCase(),
     'NOMBRE_FIRMANTE_ALUMNO': nombreAlumno
   };

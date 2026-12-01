@@ -39,6 +39,8 @@ function pf_datos_(a, tipo) {
   var semActual = parseInt(String(a.SEMESTRE_ACTUAL || '').replace(/[^0-9]/g, ''), 10) || 0;
   var cicloIng = String(a.CICLO_INGRESO || '') || (reins ? '' : P.nuevoIngreso.ciclo);
   var y0 = parseInt(cicloIng, 10) || parseInt(pp.ciclo, 10) || new Date().getFullYear();
+  var curpA = String(a.CURP || '').toUpperCase().trim();
+  var sal = curpA ? cyc_tabla_('SALUD_EMERGENCIAS').filas.filter(function (x) { return String(x.CURP || '').toUpperCase().trim() === curpA; }).pop() || {} : {};
   return {
     tramite: tramite,
     reins: reins,
@@ -62,6 +64,8 @@ function pf_datos_(a, tipo) {
     tutor: String(a.NOMBRE_TUTOR_1 || ''), parentesco: String(a.PARENTESCO_TUTOR_1 || ''),
     telTutor: String(a.TEL_TUTOR_1_10D || ''), correoTutor: String(a.CORREO_TUTOR_1 || ''),
     domTutor: /^s/i.test(String(a.MISMA_DIRECCION_TUTOR || '')) ? 'El mismo del alumno' : String(a.DIRECCION_TUTOR_1 || ''),
+    c2: String(sal.CONTACTO_EMERG_2_NOMBRE || ''), p2: String(sal.CONTACTO_EMERG_2_PARENTESCO || ''), t2: String(sal.CONTACTO_EMERG_2_TEL_10D || ''),
+    c3: String(sal.CONTACTO_EMERG_3_NOMBRE || ''), p3: String(sal.CONTACTO_EMERG_3_PARENTESCO || ''), t3: String(sal.CONTACTO_EMERG_3_TEL_10D || ''),
     pap: String(G.PAP_INSTITUCION || 'UGMEX').trim(),
     director: String(G.DIRECTOR || '').trim()
   };
@@ -263,6 +267,26 @@ function pf_voluntarias_(D, d) {
   D.pie();
 }
 
+function pf_recoger_(D, d) {
+  D.encabezado('AUTORIZACIÓN DE PERSONAS PARA CONTACTAR Y RECOGER AL ALUMNO(A)', 'Formato de entrega obligatoria, firmado por la madre, padre o tutor que inscribe. Para cambiar a una persona o un número, acude a Servicios Escolares u Orientación Educativa.');
+  D.tabla([['Alumno(a)', d.nombre, 'CURP', d.curp], ['Especialidad', d.carrera, 'Semestre', d.semestre]], [90, 200, 60, 120]);
+  D.seccion('CONTACTO 1 · MADRE, PADRE O TUTOR QUE AUTORIZA');
+  D.tabla([['Nombre', pf_v_(d.tutor, 30), 'Parentesco', pf_v_(d.parentesco, 12)], ['Celular', pf_v_(d.telTutor, 12), 'Correo', pf_v_(d.correoTutor, 20)]], [70, 230, 70, 100]);
+  D.seccion('CONTACTO 2 · ADULTO AUTORIZADO');
+  D.tabla([['Nombre', pf_v_(d.c2, 30), 'Parentesco', pf_v_(d.p2, 12)], ['Celular', pf_v_(d.t2, 12), 'Identificación', '☐ INE  ☐ Otra: ________']], [70, 230, 70, 100]);
+  D.seccion('CONTACTO 3 · ADULTO AUTORIZADO');
+  D.tabla([['Nombre', pf_v_(d.c3, 30), 'Parentesco', pf_v_(d.p3, 12)], ['Celular', pf_v_(d.t3, 12), 'Identificación', '☐ INE  ☐ Otra: ________']], [70, 230, 70, 100]);
+  D.p('', { a: 4 });
+  D.p('Yo, ' + pf_v_(d.tutor, 30) + ', en mi carácter de ' + pf_v_(d.parentesco, 12).toLowerCase() + ' del alumno(a) ' + d.nombre +
+    ', autorizo a las personas de los contactos 2 y 3 para que el plantel se comunique con ellas y para que puedan recoger a mi hijo(a) o tutorado(a) ' +
+    'cuando yo no pueda hacerlo, presentando una identificación oficial. Autorizo también que, en una emergencia, el plantel dé la atención necesaria y avise a estos contactos.', { j: true, a: 6 });
+  D.p('Me comprometo a avisar por escrito a Servicios Escolares cualquier cambio de persona o de número. El plantel solo entregará al alumno(a) a las personas registradas en este formato.', { j: true, sz: 9.5, a: 6 });
+  D.firmas(['Nombre y firma de la madre, padre o tutor', 'Firma del contacto 2', 'Firma del contacto 3']);
+  D.lugarFecha();
+  D.p(PF.AVISO, { c: true, sz: 7.5, col: '#777777', a: 0 });
+  D.pie();
+}
+
 /* ---------- lista de entrega (va en la solicitud, para Control Escolar) ---------- */
 function pf_listaEntrega_(d, docs) {
   var L = docs.filter(function (x) { return !/consult/i.test(String(x.TIPO || '')); }).map(function (x) { return '☐ ' + x.DOCUMENTO; });
@@ -278,7 +302,8 @@ var PF_PLANTILLAS = [
   { k: 'CONV', nombre: '03 Carta de aceptación de las Normas y Acuerdos de Convivencia', tramite: 'TODOS', carreras: '', build: pf_convivencia_ },
   { k: 'UTIL', nombre: '04 Consentimiento de revisión de útiles escolares', tramite: 'NUEVO INGRESO, REINSCRIPCIÓN', carreras: '', build: pf_utiles_ },
   { k: 'ENF', nombre: '05 Acuerdo general de la especialidad de Enfermería', tramite: 'TODOS', carreras: 'ENFERMERÍA GENERAL', build: pf_enfermeria_ },
-  { k: 'AUT', nombre: '06 Autorizaciones del padre, madre o tutor (imagen, PAP, celular y canchas)', tramite: 'TODOS', carreras: '', build: pf_voluntarias_ }
+  { k: 'AUT', nombre: '06 Autorizaciones del padre, madre o tutor (imagen, PAP, celular y canchas)', tramite: 'TODOS', carreras: '', build: pf_voluntarias_ },
+  { k: 'REC', nombre: '07 Autorización de personas para contactar y recoger al alumno', tramite: 'TODOS', carreras: '', build: pf_recoger_ }
 ];
 var PF_CAMPOS = [
   ['NOMBRE', 'Nombre completo del alumno (como en la CURP)'], ['CURP', 'CURP'], ['FICHA', 'Número de ficha'], ['NUMERO_CONTROL', 'Número de control'],
@@ -287,13 +312,16 @@ var PF_CAMPOS = [
   ['ENTIDAD', 'Entidad de nacimiento'], ['TELEFONO_ALUMNO', 'Teléfono del alumno'], ['CORREO_ALUMNO', 'Correo del alumno'], ['DOMICILIO', 'Domicilio del alumno'],
   ['SECUNDARIA', 'Secundaria de procedencia'], ['PROMEDIO', 'Promedio de secundaria'], ['TUTOR', 'Nombre del padre, madre o tutor'], ['PARENTESCO', 'Parentesco'],
   ['TELEFONO_TUTOR', 'Teléfono del tutor'], ['CORREO_TUTOR', 'Correo del tutor'], ['DOMICILIO_TUTOR', 'Domicilio del tutor'], ['DIRECTOR', 'Director(a) del plantel (CONFIG_GENERAL)'],
+  ['CONTACTO_2', 'Nombre del contacto 2 (adulto autorizado)'], ['PARENTESCO_2', 'Parentesco del contacto 2'], ['TELEFONO_2', 'Celular del contacto 2'],
+  ['CONTACTO_3', 'Nombre del contacto 3 (adulto autorizado)'], ['PARENTESCO_3', 'Parentesco del contacto 3'], ['TELEFONO_3', 'Celular del contacto 3'],
   ['PAP_INSTITUCION', 'Institución de Primeros Auxilios Psicológicos (CONFIG_GENERAL)'], ['LISTA_DOCUMENTOS', 'Lista de entrega para Control Escolar (un renglón por documento; déjalo solo en su párrafo)']
 ];
 function pf_marcadores_() {
   var o = { plantilla: true, carreraAsignada: true };
   var mapa = { nombre: 'NOMBRE', curp: 'CURP', ficha: 'FICHA', control: 'NUMERO_CONTROL', carrera: 'CARRERA', turno: 'TURNO', semestre: 'SEMESTRE', periodo: 'PERIODO', ciclo: 'CICLO',
     vigencia: 'VIGENCIA', fnac: 'FECHA_NACIMIENTO', sexo: 'SEXO', entidad: 'ENTIDAD', tel: 'TELEFONO_ALUMNO', correo: 'CORREO_ALUMNO', domicilio: 'DOMICILIO', secundaria: 'SECUNDARIA',
-    promedio: 'PROMEDIO', tutor: 'TUTOR', parentesco: 'PARENTESCO', telTutor: 'TELEFONO_TUTOR', correoTutor: 'CORREO_TUTOR', domTutor: 'DOMICILIO_TUTOR', director: 'DIRECTOR', pap: 'PAP_INSTITUCION' };
+    promedio: 'PROMEDIO', tutor: 'TUTOR', parentesco: 'PARENTESCO', telTutor: 'TELEFONO_TUTOR', correoTutor: 'CORREO_TUTOR', domTutor: 'DOMICILIO_TUTOR', director: 'DIRECTOR', pap: 'PAP_INSTITUCION',
+    c2: 'CONTACTO_2', p2: 'PARENTESCO_2', t2: 'TELEFONO_2', c3: 'CONTACTO_3', p3: 'PARENTESCO_3', t3: 'TELEFONO_3' };
   Object.keys(mapa).forEach(function (k) { o[k] = '{{' + mapa[k] + '}}'; });
   return o;
 }
@@ -303,7 +331,8 @@ function pf_valores_(d) {
     TURNO: v(d.turno, 12), SEMESTRE: d.semestre, PERIODO: d.periodo, CICLO: d.ciclo, VIGENCIA: d.vigencia, FECHA_NACIMIENTO: v(d.fnac, 12), SEXO: v(d.sexo, 10),
     ENTIDAD: v(d.entidad, 16), TELEFONO_ALUMNO: v(d.tel, 12), CORREO_ALUMNO: v(d.correo, 22), DOMICILIO: v(d.domicilio, 40), SECUNDARIA: d.reins ? '—' : v(d.secundaria, 20),
     PROMEDIO: d.reins ? '—' : v(d.promedio, 6), TUTOR: v(d.tutor, 30), PARENTESCO: v(d.parentesco, 12), TELEFONO_TUTOR: v(d.telTutor, 12), CORREO_TUTOR: v(d.correoTutor, 20),
-    DOMICILIO_TUTOR: v(d.domTutor, 40), DIRECTOR: d.director ? d.director.toUpperCase() : '________________________________________', PAP_INSTITUCION: d.pap || '________________' };
+    DOMICILIO_TUTOR: v(d.domTutor, 40), DIRECTOR: d.director ? d.director.toUpperCase() : '________________________________________', PAP_INSTITUCION: d.pap || '________________',
+    CONTACTO_2: v(d.c2, 30), PARENTESCO_2: v(d.p2, 12), TELEFONO_2: v(d.t2, 12), CONTACTO_3: v(d.c3, 30), PARENTESCO_3: v(d.p3, 12), TELEFONO_3: v(d.t3, 12) };
 }
 
 /** Ejecútala una vez desde el editor: crea la carpeta y una plantilla editable por formato */
@@ -416,6 +445,7 @@ function pf_agregarFormatos_(b, a, tipo, info) {
     if (!reingreso) { D.salto(); pf_utiles_(D, d); }
     if (pf_esEnfermeria_(d.carrera)) { D.salto(); pf_enfermeria_(D, d); } // Enfermería lo pide en todos los trámites
     D.salto(); pf_voluntarias_(D, d);
+    D.salto(); pf_recoger_(D, d);
   }
   return pf_listaFormatos_(d);
 }
@@ -433,6 +463,7 @@ function pf_listaFormatos_(d) {
   if (!reingreso) L.push('Consentimiento de revisión de útiles escolares (el tutor marca si autoriza o no)');
   if (pf_esEnfermeria_(d.carrera)) L.push('Acuerdo general de la especialidad de Enfermería');
   L.push('Autorizaciones del padre, madre o tutor: imagen, Primeros Auxilios Psicológicos, celular y canchas (el tutor marca si autoriza o no)');
+  L.push('Autorización de personas para contactar y recoger al alumno (firmada por el tutor y los contactos 2 y 3)');
   return L;
 }
 

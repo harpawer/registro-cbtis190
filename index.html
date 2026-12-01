@@ -119,21 +119,34 @@
           <div class="field"><label for="correoAlumno">Correo del alumno</label><input type="email" id="correoAlumno" inputmode="email" autocapitalize="off" placeholder="nombre@correo.com" /></div>
         </div>
 
-        <h3>Madre, padre o tutor</h3>
+        <h3>Contacto 1: madre, padre o tutor que inscribe</h3>
         <div class="opciones opciones-chicas" data-grupo="parentescoTutor"></div>
-        <div class="grid-2 espacio-arriba">
+        <div class="grid-3 espacio-arriba">
           <div class="field"><label for="nombreTutor">Nombre completo</label><input type="text" id="nombreTutor" class="mayus" autocomplete="off" /></div>
-          <div class="field"><label for="telTutor">Teléfono</label><input type="tel" id="telTutor" class="tel" inputmode="numeric" maxlength="10" placeholder="10 dígitos" /></div>
+          <div class="field"><label for="telTutor">Celular</label><input type="tel" id="telTutor" class="tel" inputmode="numeric" maxlength="10" placeholder="10 dígitos" /></div>
+          <div class="field"><label for="correoTutor">Correo <span class="opc">(si tiene)</span></label><input type="email" id="correoTutor" inputmode="email" autocapitalize="off" /></div>
         </div>
 
-        <details class="mas">
-          <summary>Agregar otro contacto</summary>
-          <div class="grid-3">
-            <div class="field"><label for="correoTutor">Correo del tutor</label><input type="email" id="correoTutor" inputmode="email" autocapitalize="off" /></div>
-            <div class="field"><label for="contactoEmerg2Nombre">Otro contacto de emergencia</label><input type="text" id="contactoEmerg2Nombre" class="mayus" autocomplete="off" placeholder="Nombre" /></div>
-            <div class="field"><label for="contactoEmerg2Tel">Su teléfono</label><input type="tel" id="contactoEmerg2Tel" class="tel" inputmode="numeric" maxlength="10" placeholder="10 dígitos" /></div>
-          </div>
-        </details>
+        <p class="nota">Los contactos 2 y 3 son adultos a quienes el plantel puede llamar en una emergencia y que pueden recoger al alumno. No pueden ser el mismo alumno ni tener su celular.</p>
+
+        <h3>Contacto 2: adulto autorizado</h3>
+        <div class="opciones opciones-chicas" data-grupo="parentescoContacto2"></div>
+        <div class="grid-2 espacio-arriba">
+          <div class="field"><label for="contactoEmerg2Nombre">Nombre completo</label><input type="text" id="contactoEmerg2Nombre" class="mayus" autocomplete="off" /></div>
+          <div class="field"><label for="contactoEmerg2Tel">Celular</label><input type="tel" id="contactoEmerg2Tel" class="tel" inputmode="numeric" maxlength="10" placeholder="10 dígitos" /></div>
+        </div>
+
+        <h3>Contacto 3: adulto autorizado</h3>
+        <div class="opciones opciones-chicas" data-grupo="parentescoContacto3"></div>
+        <div class="grid-2 espacio-arriba">
+          <div class="field"><label for="contactoEmerg3Nombre">Nombre completo</label><input type="text" id="contactoEmerg3Nombre" class="mayus" autocomplete="off" /></div>
+          <div class="field"><label for="contactoEmerg3Tel">Celular</label><input type="tel" id="contactoEmerg3Tel" class="tel" inputmode="numeric" maxlength="10" placeholder="10 dígitos" /></div>
+        </div>
+
+        <label class="checkbox-label consent-box espacio-arriba">
+          <input type="checkbox" id="autorizaContactos" />
+          <span id="textoAutorizaContactos">Como madre, padre o tutor, autorizo a los contactos 2 y 3 para que el plantel les llame y puedan recoger al alumno, y autorizo que en una emergencia el plantel dé la atención necesaria y avise a estos contactos.</span>
+        </label>
       </section>
 
       <!-- 6. Domicilio -->

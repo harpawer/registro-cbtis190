@@ -120,6 +120,8 @@ const E = {
   municipio: '',
   mismaDireccion: '',
   parentescoTutor: '',
+  parentescoContacto2: '',
+  parentescoContacto3: '',
   tipoSangre: '',
   institucionSalud: '',
   citaFecha: '',
@@ -167,6 +169,15 @@ const PARENTESCOS = [
   { valor: 'MADRE', texto: 'Madre' },
   { valor: 'PADRE', texto: 'Padre' },
   { valor: 'TUTOR', texto: 'Tutor(a)' }
+];
+const PARENTESCOS_CONTACTO = [
+  { valor: 'MADRE', texto: 'Madre' },
+  { valor: 'PADRE', texto: 'Padre' },
+  { valor: 'ABUELO(A)', texto: 'Abuelo(a)' },
+  { valor: 'TIO(A)', texto: 'Tío(a)' },
+  { valor: 'HERMANO(A)', texto: 'Hermano(a)' },
+  { valor: 'OTRO FAMILIAR', texto: 'Otro familiar' },
+  { valor: 'OTRO', texto: 'Otro adulto' }
 ];
 const SANGRE = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'].map(v => ({ valor: v, texto: v }))
   .concat([{ valor: 'DESCONOCIDO', texto: 'No sé' }]);
@@ -282,6 +293,7 @@ function irAPaso(indice) {
   }
   if (paso.id === 'nombre') { actualizarValidacionCURP(); prepararMunicipioNacimiento(); }
   if (paso.id === 'domicilio' && E.municipio) prepararMunicipioVive();
+  if (paso.id === 'contacto') actualizarTextoAutorizacion();
   if (paso.id === 'revisar') dibujarResumen();
 
   const seccion = document.querySelector(`.paso[data-paso="${paso.id}"]`);
@@ -1030,6 +1042,29 @@ function validarPasoDomicilio() {
 /* ================== Paso: contacto ================== */
 
 dibujarOpciones('parentescoTutor', PARENTESCOS);
+dibujarOpciones('parentescoContacto2', PARENTESCOS_CONTACTO);
+dibujarOpciones('parentescoContacto3', PARENTESCOS_CONTACTO);
+
+// La casilla de autorización lleva los nombres que se van escribiendo.
+function actualizarTextoAutorizacion() {
+  const tutor = mayus(val('nombreTutor')) || 'la madre, padre o tutor';
+  const c2 = mayus(val('contactoEmerg2Nombre')) || 'el contacto 2';
+  const c3 = mayus(val('contactoEmerg3Nombre')) || 'el contacto 3';
+  $('textoAutorizaContactos').textContent = `Yo, ${tutor}, autorizo a ${c2} y a ${c3} para que el plantel les llame y puedan recoger al alumno. ` +
+    'También autorizo que, en una emergencia, el plantel dé la atención necesaria y avise a estos contactos.';
+}
+// Si cambia un nombre, la autorización se vuelve a marcar con los nombres nuevos.
+['nombreTutor', 'contactoEmerg2Nombre', 'contactoEmerg3Nombre'].forEach(id => $(id).addEventListener('input', () => {
+  $('autorizaContactos').checked = false;
+  actualizarTextoAutorizacion();
+}));
+actualizarTextoAutorizacion();
+
+// Mismo nombre aunque cambie el orden o los acentos (ej. "PÉREZ LÓPEZ ANA" = "ANA PEREZ LOPEZ").
+function mismaPersona(a, b) {
+  const p = t => normalizaTexto(t).split(' ').filter(Boolean).sort().join(' ');
+  return Boolean(p(a)) && p(a) === p(b);
+}
 
 document.querySelectorAll('input.tel').forEach(el => el.addEventListener('input', () => {
   el.value = el.value.replace(/\D/g, '').slice(0, 10);
@@ -1039,12 +1074,30 @@ function validarPasoContacto() {
   if (!TEL_REGEX.test(val('telAlumno'))) return 'El celular del alumno lleva 10 dígitos.';
   if (val('telCasa') && !TEL_REGEX.test(val('telCasa'))) return 'El teléfono de casa lleva 10 dígitos.';
   if (!CORREO_REGEX.test(val('correoAlumno'))) return 'Revisa el correo del alumno.';
-  if (!E.parentescoTutor) return 'Elige si es madre, padre o tutor.';
-  if (!val('nombreTutor')) return 'Escribe el nombre de la madre, padre o tutor.';
-  if (!TEL_REGEX.test(val('telTutor'))) return 'El teléfono del tutor lleva 10 dígitos.';
+  if (!E.parentescoTutor) return 'Contacto 1: elige si es madre, padre o tutor.';
+  if (!val('nombreTutor')) return 'Contacto 1: escribe el nombre de la madre, padre o tutor.';
+  if (!TEL_REGEX.test(val('telTutor'))) return 'Contacto 1: el celular lleva 10 dígitos.';
   if (val('correoTutor') && !CORREO_REGEX.test(val('correoTutor'))) return 'Revisa el correo del tutor.';
-  if (val('contactoEmerg2Tel') && !TEL_REGEX.test(val('contactoEmerg2Tel'))) return 'El teléfono del otro contacto lleva 10 dígitos.';
-  if (val('contactoEmerg2Tel') && !val('contactoEmerg2Nombre')) return 'Escribe el nombre del otro contacto.';
+  for (const n of [2, 3]) {
+    if (!E['parentescoContacto' + n]) return `Contacto ${n}: elige el parentesco.`;
+    if (!val(`contactoEmerg${n}Nombre`)) return `Contacto ${n}: escribe el nombre completo.`;
+    if (!TEL_REGEX.test(val(`contactoEmerg${n}Tel`))) return `Contacto ${n}: el celular lleva 10 dígitos.`;
+  }
+  const alumno = [elPat.value, elMat.value, elNom.value].join(' ');
+  const contactos = [
+    { n: 1, nombre: val('nombreTutor'), tel: val('telTutor') },
+    { n: 2, nombre: val('contactoEmerg2Nombre'), tel: val('contactoEmerg2Tel') },
+    { n: 3, nombre: val('contactoEmerg3Nombre'), tel: val('contactoEmerg3Tel') }
+  ];
+  for (const c of contactos) {
+    if (mismaPersona(c.nombre, alumno)) return `Contacto ${c.n}: no puede ser el mismo alumno. Escribe a un adulto responsable.`;
+    if (c.tel === val('telAlumno')) return `Contacto ${c.n}: el celular no puede ser el mismo que el del alumno.`;
+  }
+  for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) {
+    if (mismaPersona(contactos[i].nombre, contactos[j].nombre)) return `Los contactos ${i + 1} y ${j + 1} son la misma persona. Escribe 3 personas distintas.`;
+    if (contactos[i].tel === contactos[j].tel) return `Los contactos ${i + 1} y ${j + 1} tienen el mismo celular. Cada contacto lleva su propio número.`;
+  }
+  if (!$('autorizaContactos').checked) return 'Marca la casilla para autorizar a los contactos 2 y 3.';
   return '';
 }
 
@@ -1140,7 +1193,9 @@ function dibujarResumen() {
     ['Semestre', E.semestres.join(', ')],
     ...(E.tramite === 'NUEVO_INGRESO' ? [['Promedio', String(promedio() ?? '')]] : []),
     ['Beca', E.tieneBeca === 'SI' ? valorEscuela('becaSel', 'becaOtra') : 'No'],
-    ['Tutor', `${mayus(val('nombreTutor'))} · ${val('telTutor')}`],
+    ['Contacto 1 (tutor)', `${mayus(val('nombreTutor'))} · ${val('telTutor')}`],
+    ['Contacto 2', `${mayus(val('contactoEmerg2Nombre'))} · ${val('contactoEmerg2Tel')}`],
+    ['Contacto 3', `${mayus(val('contactoEmerg3Nombre'))} · ${val('contactoEmerg3Tel')}`],
     ['Domicilio', [mayus(val('calle')), mayus(val('colonia')), val('cp'), nombreDe('localidadSel', 'localidadOtra'), municipioEstado()].filter(Boolean).join(', ')],
     ['Tipo de sangre', textoDe(SANGRE, E.tipoSangre)]
   ];
@@ -1217,7 +1272,13 @@ function construirPayload() {
     telTutor: val('telTutor'),
     correoTutor: val('correoTutor').toLowerCase(),
     contactoEmerg2Nombre: mayus(val('contactoEmerg2Nombre')),
+    contactoEmerg2Parentesco: E.parentescoContacto2,
     contactoEmerg2Tel: val('contactoEmerg2Tel'),
+    contactoEmerg3Nombre: mayus(val('contactoEmerg3Nombre')),
+    contactoEmerg3Parentesco: E.parentescoContacto3,
+    contactoEmerg3Tel: val('contactoEmerg3Tel'),
+    // Lo que marcó el tutor: autoriza a los contactos 2 y 3 y la atención de emergencia
+    autorizaContactos: { marcada: $('autorizaContactos').checked, texto: $('textoAutorizaContactos').textContent, fechaHora: new Date().toISOString() },
     tipoSangre: E.tipoSangre,
     institucionSalud: E.institucionSalud,
     noAfiliacion: mayus(val('noAfiliacion')) || val('nss') || 'NO TIENE',
