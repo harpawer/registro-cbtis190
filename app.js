@@ -114,6 +114,7 @@ const E = {
   semestres: [],
   tipoProcedencia: '',
   tieneBeca: '',
+  estadoCivil: '',
   municipio: '',
   mismaDireccion: '',
   parentescoTutor: '',
@@ -264,7 +265,8 @@ function irAPaso(indice) {
     if (!catalogos.cargado && !cargandoCatalogos) { intentosCatalogos = 0; cargarCatalogos(); }
     prepararPasoEscuela();
   }
-  if (paso.id === 'nombre') actualizarValidacionCURP();
+  if (paso.id === 'nombre') { actualizarValidacionCURP(); prepararMunicipioNacimiento(); }
+  if (paso.id === 'domicilio' && E.municipio) prepararMunicipioVive();
   if (paso.id === 'revisar') dibujarResumen();
 
   const seccion = document.querySelector(`.paso[data-paso="${paso.id}"]`);
@@ -535,6 +537,8 @@ $('btnIntercambiarNombres').addEventListener('click', () => {
 function validarPasoNombre() {
   if (!elPat.value.trim()) return 'Escribe el primer apellido.';
   if (!elNom.value.trim()) return 'Escribe el nombre o nombres.';
+  if (!E.estadoCivil) return 'Elige el estado civil.';
+  if (!$('bloqueMunNac').classList.contains('hidden') && !valorEscuela('munNacSel', 'munNacOtro')) return 'Elige el municipio donde nació.';
   return ''; // la concordancia con la CURP solo avisa, no bloquea
 }
 
@@ -727,16 +731,173 @@ $('promedio').addEventListener('input', () => {
 
 /* ================== Paso: domicilio ================== */
 
+/*
+ * Catálogo INEGI (pestañas CAT_MUNICIPIOS y CAT_LOCALIDADES, ver CatalogoInegi.gs).
+ * Las claves se piden al servidor por estado o por municipio y se guardan en memoria.
+ * Si el catálogo no está cargado, se escribe el nombre y se guarda sin clave.
+ */
+const ESTADOS_INEGI = Object.keys(ENTIDADES_CURP).filter(k => k !== 'NE')
+  .map((k, i) => ({ clave: String(i + 1).padStart(2, '0'), curp: k, nombre: ENTIDADES_CURP[k] }));
+const VERACRUZ = '30';
+const cacheInegi = {};
+
+async function pedirInegi(clave, query) {
+  if (!cacheInegi[clave]) {
+    cacheInegi[clave] = fetch(`${APPS_SCRIPT_URL}?${new URLSearchParams(query)}`)
+      .then(r => r.json())
+      .then(j => (j.ok && (j.municipios || j.localidades)) || [])
+      .catch(() => { delete cacheInegi[clave]; return []; });
+  }
+  return cacheInegi[clave];
+}
+const municipiosDe = (estado) => pedirInegi(`m${estado}`, { action: 'municipios', estado });
+const localidadesDe = (estado, municipio) => pedirInegi(`l${estado}${municipio}`, { action: 'localidades', estado, municipio });
+
+const normaliza = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
+
+/** Llena un <select> con [{clave, nombre}] y la opción "Otra" al final. Sin lista, muestra el campo de texto. */
+function llenarSelectorClaves(selId, inputId, lista, textoInicial, conOtra = true) {
+  const sel = $(selId);
+  const previo = sel.value;
+  sel.replaceChildren();
+  if (!lista.length) {
+    mostrar(sel, false);
+    mostrar($(inputId), true);
+    return;
+  }
+  const agregar = (valor, texto) => {
+    const op = document.createElement('option');
+    op.value = valor;
+    op.textContent = texto;
+    sel.appendChild(op);
+  };
+  agregar('', textoInicial);
+  lista.forEach(x => agregar(x.clave, capitalizar(x.nombre)));
+  if (conOtra) agregar(OTRA, 'Otra (no está en la lista)');
+  sel.value = (previo === OTRA || lista.some(x => x.clave === previo)) ? previo : '';
+  mostrar(sel, true);
+  mostrar($(inputId), sel.value === OTRA);
+}
+
+/** Clave elegida en un selector, o '' si se eligió "Otra" o no hay lista. */
+function claveDe(selId) {
+  const sel = $(selId);
+  return (sel.classList.contains('hidden') || sel.value === OTRA) ? '' : sel.value;
+}
+/** Nombre elegido: el texto de la opción, o lo escrito en el campo "Otra". */
+function nombreDe(selId, inputId) {
+  const sel = $(selId);
+  if (sel.classList.contains('hidden') || sel.value === OTRA) return mayus(val(inputId));
+  return sel.value ? mayus(sel.options[sel.selectedIndex].textContent) : '';
+}
+
+[['munNacSel', 'munNacOtro'], ['localidadSel', 'localidadOtra']].forEach(([selId, inputId]) => {
+  $(selId).addEventListener('change', () => {
+    ocultarError();
+    const otra = $(selId).value === OTRA;
+    mostrar($(inputId), otra);
+    if (otra) $(inputId).focus();
+  });
+});
+
+/* ---- Estado civil y municipio de nacimiento (paso del nombre) ---- */
+
+dibujarOpciones('estadoCivil', [
+  { valor: 'SOLTERO', texto: 'Soltero(a)' },
+  { valor: 'CASADO', texto: 'Casado(a)' },
+  { valor: 'UNION_LIBRE', texto: 'Unión libre' },
+  { valor: 'OTRO', texto: 'Otro' }
+]);
+
+function estadoNacimiento() {
+  const e = ESTADOS_INEGI.find(x => x.curp === elCurp.value.slice(11, 13));
+  return e ? e.clave : ''; // vacío: nació en el extranjero
+}
+
+async function prepararMunicipioNacimiento() {
+  const estado = estadoNacimiento();
+  mostrar($('bloqueMunNac'), Boolean(estado));
+  if (!estado) return;
+  const sel = $('munNacSel');
+  if (sel.dataset.estado !== estado) { sel.value = ''; $('munNacOtro').value = ''; }
+  sel.dataset.estado = estado;
+  llenarSelectorClaves('munNacSel', 'munNacOtro', await municipiosDe(estado), 'Elige el municipio');
+}
+
+/* ---- Domicilio: municipio y localidad ---- */
+
 const MUNICIPIOS = ['BOCA DEL RÍO', 'VERACRUZ', 'MEDELLÍN DE BRAVO', 'ALVARADO']
   .map(m => ({ valor: m, texto: capitalizar(m) }))
   .concat([{ valor: 'OTRO', texto: 'Otro' }]);
 
-dibujarOpciones('municipio', MUNICIPIOS, {
-  alCambiar: (v) => {
-    mostrar($('municipioOtro'), v === 'OTRO');
-    if (v === 'OTRO') $('municipioOtro').focus();
+(function llenarEstados() {
+  const sel = $('estadoViveSel');
+  ESTADOS_INEGI.forEach(e => {
+    const op = document.createElement('option');
+    op.value = e.clave;
+    op.textContent = capitalizar(e.nombre);
+    sel.appendChild(op);
+  });
+  sel.value = VERACRUZ;
+})();
+
+let catalogoInegiListo = true; // false si el servidor no tiene CAT_MUNICIPIOS: se escribe el municipio
+let municipiosVeracruz = [];    // para resolver la clave de los botones de municipio
+
+dibujarOpciones('municipio', MUNICIPIOS, { alCambiar: prepararMunicipioVive });
+$('estadoViveSel').addEventListener('change', () => { $('municipioViveSel').value = ''; prepararMunicipioVive(); });
+$('municipioViveSel').addEventListener('change', () => { ocultarError(); prepararLocalidad(); });
+$('municipioOtro').addEventListener('input', () => prepararLocalidad()); // sin catálogo: la localidad se escribe
+
+async function prepararMunicipioVive() {
+  const otro = E.municipio === 'OTRO';
+  const estado = otro ? $('estadoViveSel').value : VERACRUZ;
+  const lista = await municipiosDe(estado);
+  catalogoInegiListo = lista.length > 0;
+  mostrar($('bloqueMunOtro'), otro && catalogoInegiListo);
+  mostrar($('municipioOtro'), otro && !catalogoInegiListo);
+  if (otro && catalogoInegiListo) {
+    const sel = $('municipioViveSel');
+    const previo = sel.value;
+    sel.replaceChildren();
+    [{ clave: '', nombre: 'Elige el municipio' }].concat(lista).forEach(m => {
+      const op = document.createElement('option');
+      op.value = m.clave;
+      op.textContent = m.clave ? capitalizar(m.nombre) : m.nombre;
+      sel.appendChild(op);
+    });
+    sel.value = lista.some(m => m.clave === previo) ? previo : '';
   }
-});
+  prepararLocalidad();
+}
+
+/** {estado, clave, nombre} del municipio donde vive; clave vacía si no hay catálogo. */
+function municipioVive() {
+  if (E.municipio === 'OTRO') {
+    if (!catalogoInegiListo) return { estado: '', clave: '', nombre: mayus(val('municipioOtro')) };
+    const sel = $('municipioViveSel');
+    return { estado: $('estadoViveSel').value, clave: sel.value, nombre: sel.value ? mayus(sel.options[sel.selectedIndex].textContent) : '' };
+  }
+  if (!E.municipio) return { estado: '', clave: '', nombre: '' };
+  const m = municipiosVeracruz.find(x => normaliza(x.nombre) === normaliza(E.municipio));
+  return { estado: VERACRUZ, clave: m ? m.clave : '', nombre: E.municipio };
+}
+
+async function prepararLocalidad() {
+  municipiosVeracruz = await municipiosDe(VERACRUZ);
+  const m = municipioVive();
+  const bloque = $('bloqueLocalidad');
+  if (!m.nombre) { mostrar(bloque, false); return; }
+  mostrar(bloque, true);
+  const lista = m.clave ? await localidadesDe(m.estado, m.clave) : [];
+  const sel = $('localidadSel');
+  const clave = `${m.estado}${m.clave}`;
+  if (sel.dataset.municipio !== clave) { sel.value = ''; $('localidadOtra').value = ''; }
+  sel.dataset.municipio = clave;
+  llenarSelectorClaves('localidadSel', 'localidadOtra', lista, 'Elige la localidad');
+  if (lista.length === 1) { sel.value = lista[0].clave; mostrar($('localidadOtra'), false); } // una sola: se elige sola
+}
+
 dibujarOpciones('mismaDireccion', [{ valor: 'SI', texto: 'Sí' }, { valor: 'NO', texto: 'No' }], {
   alCambiar: (v) => {
     mostrar($('direccionTutor'), v === 'NO');
@@ -745,9 +906,13 @@ dibujarOpciones('mismaDireccion', [{ valor: 'SI', texto: 'Sí' }, { valor: 'NO',
 });
 
 $('cp').addEventListener('input', () => { $('cp').value = $('cp').value.replace(/\D/g, '').slice(0, 5); });
+$('nss').addEventListener('input', () => { $('nss').value = $('nss').value.replace(/\D/g, '').slice(0, 11); });
 
 function municipioEstado() {
-  return E.municipio === 'OTRO' ? mayus(val('municipioOtro')) : `${E.municipio}, VERACRUZ`;
+  const m = municipioVive();
+  if (E.municipio === 'OTRO' && !catalogoInegiListo) return m.nombre;
+  const estado = ESTADOS_INEGI.find(e => e.clave === m.estado);
+  return [m.nombre, estado ? estado.nombre : ''].filter(Boolean).join(', ');
 }
 
 function validarPasoDomicilio() {
@@ -755,7 +920,9 @@ function validarPasoDomicilio() {
   if (!val('colonia')) return 'Escribe la colonia o fraccionamiento.';
   if (!/^\d{5}$/.test(val('cp'))) return 'El código postal lleva 5 dígitos.';
   if (!E.municipio) return 'Elige el municipio.';
-  if (E.municipio === 'OTRO' && !val('municipioOtro')) return 'Escribe el municipio y el estado.';
+  if (E.municipio === 'OTRO' && !catalogoInegiListo && !val('municipioOtro')) return 'Escribe el municipio y el estado.';
+  if (E.municipio === 'OTRO' && catalogoInegiListo && !$('municipioViveSel').value) return 'Elige el municipio.';
+  if (!nombreDe('localidadSel', 'localidadOtra')) return 'Elige la localidad.';
   if (!E.mismaDireccion) return 'Contesta si el tutor vive en el mismo domicilio.';
   if (E.mismaDireccion === 'NO' && !val('direccionTutor')) return 'Escribe el domicilio del tutor.';
   return '';
@@ -771,6 +938,7 @@ document.querySelectorAll('input.tel').forEach(el => el.addEventListener('input'
 
 function validarPasoContacto() {
   if (!TEL_REGEX.test(val('telAlumno'))) return 'El celular del alumno lleva 10 dígitos.';
+  if (val('telCasa') && !TEL_REGEX.test(val('telCasa'))) return 'El teléfono de casa lleva 10 dígitos.';
   if (!CORREO_REGEX.test(val('correoAlumno'))) return 'Revisa el correo del alumno.';
   if (!E.parentescoTutor) return 'Elige si es madre, padre o tutor.';
   if (!val('nombreTutor')) return 'Escribe el nombre de la madre, padre o tutor.';
@@ -829,6 +997,7 @@ function validarPasoSalud() {
     if (r.tiene === null) return `Contesta: ${p.pregunta}`;
     if (r.tiene && !r.detalle.trim()) return `Escribe cuál: ${p.pregunta}`;
   }
+  if (val('nss') && !/^\d{11}$/.test(val('nss'))) return 'El NSS lleva 11 dígitos.';
   return '';
 }
 
@@ -871,7 +1040,7 @@ function dibujarResumen() {
     ...(E.tramite === 'NUEVO_INGRESO' ? [['Promedio', String(promedio() ?? '')]] : []),
     ['Beca', E.tieneBeca === 'SI' ? valorEscuela('becaSel', 'becaOtra') : 'No'],
     ['Tutor', `${mayus(val('nombreTutor'))} · ${val('telTutor')}`],
-    ['Domicilio', `${mayus(val('calle'))}, ${mayus(val('colonia'))}, ${val('cp')}, ${municipioEstado()}`],
+    ['Domicilio', [mayus(val('calle')), mayus(val('colonia')), val('cp'), nombreDe('localidadSel', 'localidadOtra'), municipioEstado()].filter(Boolean).join(', ')],
     ['Tipo de sangre', textoDe(SANGRE, E.tipoSangre)]
   ];
   if (E.citaFecha) {
@@ -915,6 +1084,18 @@ function construirPayload() {
     calleNumero: mayus(val('calle')),
     coloniaFracc: mayus(val('colonia')),
     cpMunicipioEstado: `${val('cp')}, ${municipioEstado()}`,
+    // Datos para SISEEMS (claves INEGI; el servidor las valida contra su catálogo)
+    estadoCivil: E.estadoCivil,
+    claveMunicipioNac: estadoNacimiento() ? claveDe('munNacSel') : '',
+    municipioNacimiento: estadoNacimiento() ? nombreDe('munNacSel', 'munNacOtro') : '',
+    claveEstadoVive: municipioVive().estado,
+    claveMunicipioVive: municipioVive().clave,
+    municipioVive: municipioVive().nombre,
+    claveLocalidadVive: claveDe('localidadSel'),
+    localidadVive: nombreDe('localidadSel', 'localidadOtra'),
+    cp: val('cp'),
+    telCasa: val('telCasa'),
+    nss: val('nss'),
     mismaDireccionTutor: E.mismaDireccion === 'SI',
     direccionTutor: E.mismaDireccion === 'NO' ? mayus(val('direccionTutor')) : '',
     tieneBeca: E.tieneBeca === 'SI',
@@ -934,7 +1115,7 @@ function construirPayload() {
     contactoEmerg2Tel: val('contactoEmerg2Tel'),
     tipoSangre: E.tipoSangre,
     institucionSalud: E.institucionSalud,
-    noAfiliacion: mayus(val('noAfiliacion')) || 'NO TIENE',
+    noAfiliacion: mayus(val('noAfiliacion')) || val('nss') || 'NO TIENE',
     hospitalAlterno: mayus(val('hospitalAlterno')) || 'NINGUNO',
     // Lo que realmente marcó el usuario (pendiente de guardarse en el servidor, bloque A.4)
     consentimiento: { privacidad: $('aceptoPrivacidad').checked, fechaHora: new Date().toISOString() }
@@ -1197,4 +1378,5 @@ async function cargarAgenda() {
 
 irAPaso(0);
 cargarCatalogos();
+municipiosDe(VERACRUZ); // se adelanta la lista del domicilio
 cargarAgenda();

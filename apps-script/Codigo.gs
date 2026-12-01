@@ -104,6 +104,9 @@ const ENTIDADES_CURP = {
   VZ: 'VERACRUZ', YN: 'YUCATÁN', ZS: 'ZACATECAS', NE: 'NACIDO(A) EN EL EXTRANJERO'
 };
 const SEXOS_CURP = { H: 'HOMBRE', M: 'MUJER', X: 'NO BINARIO' };
+// Clave INEGI del estado (01–32) para cada código de entidad de la CURP; los códigos van en el orden de INEGI.
+const CLAVE_ESTADO_CURP = Object.keys(ENTIDADES_CURP).filter(k => k !== 'NE')
+  .reduce((o, k, i) => { o[k] = String(i + 1).padStart(2, '0'); return o; }, {});
 
 function datosDeCurp_(curp) {
   const c = String(curp || '').toUpperCase();
@@ -120,7 +123,8 @@ function datosDeCurp_(curp) {
     fecha: fecha,
     edad: edad,
     sexo: SEXOS_CURP[c.charAt(10)] || '',
-    entidad: ENTIDADES_CURP[c.slice(11, 13)] || ''
+    entidad: ENTIDADES_CURP[c.slice(11, 13)] || '',
+    claveEstado: CLAVE_ESTADO_CURP[c.slice(11, 13)] || '' // vacío si nació en el extranjero
   };
 }
 
@@ -437,6 +441,14 @@ function doGet(e) {
       return responderJSON(resp);
     }
 
+    // Catálogo INEGI (CatalogoInegi.gs): sin datos personales.
+    if (action === 'municipios') {
+      return responderJSON({ ok: true, municipios: municipiosDe_(p.estado) });
+    }
+    if (action === 'localidades') {
+      return responderJSON({ ok: true, localidades: localidadesDe_(p.estado, p.municipio) });
+    }
+
     if (action === 'disponibilidad') {
       // Solo días, horarios y lugares libres; no regresa datos personales.
       return responderJSON({ ok: true, dias: getDisponibilidad() });
@@ -722,6 +734,24 @@ function guardarOActualizarAlumno_(data) {
   const promedio = Number(data.promedioSecundaria);
   const siNo = v => v === true ? 'SÍ' : (v === false ? 'NO' : '');
 
+  // Datos para SISEEMS. Las claves INEGI se validan contra el catálogo; si no están, se guarda el nombre escrito.
+  const digitos = (v, n) => { const t = String(v || '').replace(/\D/g, ''); return t.length === n ? t : ''; };
+  const estadoNac = dc.claveEstado || '';
+  const munNac = digitos(data.claveMunicipioNac, 3);
+  const nombreMunNac = (estadoNac && munNac && nombreMunicipio_(estadoNac, munNac)) || '';
+  const estadoVive = digitos(data.claveEstadoVive, 2);
+  const munVive = digitos(data.claveMunicipioVive, 3);
+  const nombreMunVive = (estadoVive && munVive && nombreMunicipio_(estadoVive, munVive)) || '';
+  const locVive = digitos(data.claveLocalidadVive, 4);
+  const nombreLocVive = (nombreMunVive && locVive && nombreLocalidad_(estadoVive, munVive, locVive)) || '';
+  const cp = digitos(data.cp, 5);
+  const municipioTexto = nombreMunVive || String(data.municipioVive || '').trim().toUpperCase();
+  const estadoTexto = INEGI_ESTADOS[estadoVive] || '';
+  const cpMunicipioEstado = [cp, municipioTexto, estadoTexto].filter(Boolean).join(', ') || String(data.cpMunicipioEstado || '').trim().toUpperCase();
+  const txt = v => v ? "'" + v : ''; // con apóstrofo: Sheets guarda texto y conserva los ceros (028, 0001)
+  const ESTADOS_CIVILES = ['SOLTERO', 'CASADO', 'UNION_LIBRE', 'OTRO'];
+  const estadoCivil = ESTADOS_CIVILES.indexOf(String(data.estadoCivil || '').toUpperCase()) >= 0 ? String(data.estadoCivil).toUpperCase() : '';
+
   const mapa = {
     'ID_ALUMNO': idAlumno,
     'NO_FICHA': "'" + noFicha, // con apóstrofo para que Sheets lo guarde como texto y conserve los ceros
@@ -755,10 +785,22 @@ function guardarOActualizarAlumno_(data) {
     'PROMEDIO_SECUNDARIA': promedio >= 6 && promedio <= 10 ? Math.round(promedio * 100) / 100 : '',
     'CALLE_NUMERO_ALUMNO': String(data.calleNumero || '').trim().toUpperCase(),
     'COLONIA_FRACC_ALUMNO': String(data.coloniaFracc || '').trim().toUpperCase(),
-    'CP_MUNICIPIO_ESTADO_ALUMNO': String(data.cpMunicipioEstado || '').trim().toUpperCase(),
+    'CP_MUNICIPIO_ESTADO_ALUMNO': cpMunicipioEstado,
+    'ESTADO_CIVIL': estadoCivil,
+    'CLAVE_ESTADO_NAC': txt(estadoNac),
+    'CLAVE_MUNICIPIO_NAC': txt(nombreMunNac ? munNac : ''),
+    'MUNICIPIO_NACIMIENTO': nombreMunNac || String(data.municipioNacimiento || '').trim().toUpperCase(),
+    'CLAVE_ESTADO_VIVE': txt(estadoTexto ? estadoVive : ''),
+    'CLAVE_MUNICIPIO_VIVE': txt(nombreMunVive ? munVive : ''),
+    'MUNICIPIO_VIVE': municipioTexto,
+    'CLAVE_LOCALIDAD_VIVE': txt(nombreLocVive ? locVive : ''),
+    'LOCALIDAD_VIVE': nombreLocVive || String(data.localidadVive || '').trim().toUpperCase(),
+    'CP_ALUMNO': txt(cp),
+    'TEL_CASA_10D': txt(digitos(data.telCasa, 10)),
+    'NSS': txt(digitos(data.nss, 11)),
     'MISMA_DIRECCION_TUTOR': siNo(data.mismaDireccionTutor),
     'DIRECCION_TUTOR_1': data.mismaDireccionTutor === true
-      ? [data.calleNumero, data.coloniaFracc, data.cpMunicipioEstado].filter(Boolean).join(', ').toUpperCase()
+      ? [data.calleNumero, data.coloniaFracc, cpMunicipioEstado].filter(Boolean).join(', ').toUpperCase()
       : String(data.direccionTutor || '').trim().toUpperCase(),
     'CORREO_ALUMNO': String(data.correoAlumno || '').trim().toLowerCase(),
     'TEL_ALUMNO_10D': String(data.telAlumno || '').trim(),
