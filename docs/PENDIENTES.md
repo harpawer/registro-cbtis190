@@ -39,7 +39,8 @@ _Los puntos 23 y 24 se resolvieron: el servidor deriva fecha de nacimiento, edad
 
 23. Derivar fecha de nacimiento, sexo y entidad de nacimiento a partir de la CURP: las usan los formatos, pero el formulario no las captura.
 24. Domicilio del alumno y del tutor, y promedio de secundaria: los formatos los usan, pero el formulario no los pide.
-25. Usar `INSCRIPCIONES_PERIODO` para el semestre al que se inscribe, en lugar de `SEMESTRE_ACTUAL`.
+25. Usar `INSCRIPCIONES_PERIODO` para el semestre al que se inscribe, en lugar de `SEMESTRE_ACTUAL`. _Avance (01/12/2026): cada trámite ya se registra en `INSCRIPCIONES_PERIODO` (ver `MatriculaPeriodo.gs`); falta que los formatos tomen el semestre de ahí._
+28. Exportar los nuevos ingresos `INSCRITO` al layout de SISEEMS (22 columnas: CCT, nombre, fecha de nacimiento, CURP, estado civil, claves INEGI de nacimiento y domicilio, colonia, calle, CP, teléfonos, correo, 3 opciones de carrera con clave SISEEMS y NSS). Requiere los campos nuevos del formulario y la columna `CLAVE_SISEEMS` en `CAT_CARRERAS`.
 26. Mover `PF_CARPETA_PADRE` (ID de la carpeta de Drive) a `CONFIG_GENERAL`.
 27. Revisar que la regla de "más de 4 materias adeudadas" en reingreso se presente como **atención presencial** y no como negativa de reinscripción. Los formatos citan la NCE 3.1, según la cual tener asignaturas por acreditar no impide reinscribirse. Validar el criterio con Control Escolar.
 

@@ -15,6 +15,9 @@ Responsable: Jefatura de Servicios Escolares (turno vespertino). Todo el texto d
 - **Base de datos**: Google Sheets `BD_SERVICIOS ESCOLARES_2026-2`, con estas pestañas:
   `ALUMNOS_EXPEDIENTE`, `SALUD_EMERGENCIAS`, `CITAS_PREINSCRIPCION`, `CAT_SECUNDARIAS`, `CAT_BACHILLERATOS`, `CAT_BECAS`, `CAT_CARRERAS`,
   `CONFIG_GENERAL`, `CONFIG_DOCUMENTOS`, `CONFIG_FORMATOS`, `INSCRIPCIONES_PERIODO`.
+- **Matrícula del periodo vs. matrícula oficial**: esta base es solo para los trámites del semestre que inicia; la matrícula oficial vive en otro archivo (exportaciones de SISEEMS).
+  - `INSCRIPCIONES_PERIODO`: una fila por trámite y periodo. El formulario la escribe con `ESTATUS = PREINSCRITO`; ventanilla la cambia a `INSCRITO` (se anota `FECHA_CONFIRMACION`) o `CANCELADO`. Solo los `INSCRITO` pasan a la matrícula oficial. Un trámite ya registrado se detecta por CURP + periodo en esta pestaña.
+  - `MATRICULA_REFERENCIA`: copia mínima (CURP, matrícula, nombre, semestre, grupo, turno, carrera) de la matrícula oficial, que se importa desde el menú **Servicios Escolares** de la hoja usando `CONFIG_GENERAL.MATRICULA_REFERENCIA_ID`. La columna `COTEJO_MATRICULA` de `INSCRIPCIONES_PERIODO` guarda el resultado del cotejo. Código en `apps-script/MatriculaPeriodo.gs`.
 - El código de Apps Script vive en `apps-script/` y se sincroniza con `clasp push`. **Para publicar, actualiza la implementación existente** (Implementar → Administrar implementaciones → Editar → Nueva versión) y no crees una nueva, porque eso cambia la URL `/exec`.
 - Las columnas se localizan **por nombre de encabezado**, nunca por posición. No renombres encabezados de la hoja sin actualizar el código.
 

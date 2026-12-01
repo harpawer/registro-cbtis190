@@ -126,11 +126,14 @@ function datosDeCurp_(curp) {
 
 /**
  * ¿La CURP ya hizo este trámite?
+ *   Primero se busca en INSCRIPCIONES_PERIODO una fila con esa CURP y el periodo del trámite (no cancelada).
+ *   Además, para registros anteriores a esa pestaña:
  *   Nuevo ingreso: basta con que exista el registro.
  *   Reinscripción y reingreso: el registro existe y su último periodo es el periodo de reinscripción vigente
  *   (los alumnos de periodos anteriores sí pueden reinscribirse).
  */
-function yaTieneTramite_(alumno, tramite) {
+function yaTieneTramite_(alumno, tramite, curp) {
+  if (curp && buscarInscripcionPeriodo_(curp, periodoDeTramite_(tramite))) return true;
   if (!alumno || !alumno.encontrado) return false;
   if (tramite === 'NUEVO_INGRESO') return true;
   const vigente = String(leerConfigGeneral_().PERIODO_REINSCRIPCION || '').trim();
@@ -517,7 +520,7 @@ function guardarRegistroConCandado_(e) {
   }
 
   // Un registro existente no se sobrescribe desde el formulario público (regla 3 de privacidad).
-  if (yaTieneTramite_(alumnoExistente, tramite)) {
+  if (yaTieneTramite_(alumnoExistente, tramite, curp)) {
     const ficha = String(alumnoExistente.NO_FICHA || '').trim();
     return {
       ok: false,
@@ -553,6 +556,22 @@ function guardarRegistroConCandado_(e) {
     ...payload,
     curp: curp
   });
+
+  // Matrícula del periodo: una fila por trámite en INSCRIPCIONES_PERIODO (PREINSCRITO hasta que ventanilla confirme).
+  try {
+    registrarInscripcionPeriodo_({
+      ...payload,
+      curp: curp,
+      tramite: tramite,
+      carrera: carrera,
+      noFicha: resultadoAlumno.noFicha,
+      nombreOficial: [payload.apellidoPaterno, payload.apellidoMaterno, payload.nombres]
+        .map(x => String(x || '').trim()).filter(Boolean).join(' ').toUpperCase()
+    });
+  } catch (err) {
+    // El expediente ya quedó guardado; se registra el error para revisarlo en Ejecuciones.
+    console.error('INSCRIPCIONES_PERIODO: ' + err);
+  }
 
   let cita = null;
   let avisoCita = '';
