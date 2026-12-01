@@ -40,6 +40,9 @@ function onOpen() {
     .addSeparator()
     .addItem('Importar matrícula de referencia', 'importarMatriculaReferencia')
     .addItem('Cotejar trámites con la matrícula', 'cotejarConMatricula')
+    .addSeparator()
+    .addItem('Exportar nuevos ingresos para SISEEMS', 'exportarNuevoIngresoSISEEMS')
+    .addItem('Cargar catálogos INEGI (municipios y localidades)', 'cargarCatalogoInegi')
     .addToUi();
 }
 
