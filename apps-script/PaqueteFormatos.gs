@@ -277,7 +277,7 @@ var PF_PLANTILLAS = [
   { k: 'SOL_RE', nombre: '02 Solicitud de reinscripción', tramite: 'REINSCRIPCIÓN', carreras: '', build: function (D, d) { d.reins = true; pf_solicitud_(D, d, []); } },
   { k: 'CONV', nombre: '03 Carta de aceptación de las Normas y Acuerdos de Convivencia', tramite: 'TODOS', carreras: '', build: pf_convivencia_ },
   { k: 'UTIL', nombre: '04 Consentimiento de revisión de útiles escolares', tramite: 'NUEVO INGRESO, REINSCRIPCIÓN', carreras: '', build: pf_utiles_ },
-  { k: 'ENF', nombre: '05 Acuerdo general de la especialidad de Enfermería', tramite: 'NUEVO INGRESO, REINSCRIPCIÓN', carreras: 'ENFERMERÍA GENERAL', build: pf_enfermeria_ },
+  { k: 'ENF', nombre: '05 Acuerdo general de la especialidad de Enfermería', tramite: 'TODOS', carreras: 'ENFERMERÍA GENERAL', build: pf_enfermeria_ },
   { k: 'AUT', nombre: '06 Autorizaciones del padre, madre o tutor (imagen, PAP, celular y canchas)', tramite: 'TODOS', carreras: '', build: pf_voluntarias_ }
 ];
 var PF_CAMPOS = [
@@ -414,7 +414,7 @@ function pf_agregarFormatos_(b, a, tipo, info) {
     if (!reingreso) { D.salto(); pf_solicitud_(D, d, docs); }
     D.salto(); pf_convivencia_(D, d);
     if (!reingreso) { D.salto(); pf_utiles_(D, d); }
-    if (!reingreso && pf_esEnfermeria_(d.carrera)) { D.salto(); pf_enfermeria_(D, d); }
+    if (pf_esEnfermeria_(d.carrera)) { D.salto(); pf_enfermeria_(D, d); } // Enfermería lo pide en todos los trámites
     D.salto(); pf_voluntarias_(D, d);
   }
   return pf_listaFormatos_(d);
@@ -431,7 +431,7 @@ function pf_listaFormatos_(d) {
   var L = reingreso ? [] : [solicitud];
   L.push('Carta de aceptación de las Normas y Acuerdos de Convivencia Escolar');
   if (!reingreso) L.push('Consentimiento de revisión de útiles escolares (el tutor marca si autoriza o no)');
-  if (!reingreso && pf_esEnfermeria_(d.carrera)) L.push('Acuerdo general de la especialidad de Enfermería');
+  if (pf_esEnfermeria_(d.carrera)) L.push('Acuerdo general de la especialidad de Enfermería');
   L.push('Autorizaciones del padre, madre o tutor: imagen, Primeros Auxilios Psicológicos, celular y canchas (el tutor marca si autoriza o no)');
   return L;
 }

@@ -33,9 +33,9 @@ Los datos son de menores de edad e incluyen datos sensibles de salud.
   - Periodo `-2` (febrero–julio): se reinscribe a **2°, 4° y 6°**.
   - Periodo `-1` (agosto–enero): se reinscribe a **3° y 5°**, y 1° entra por nuevo ingreso.
   - El alumno elige el semestre que le corresponde dentro de esa lista.
-- **Reingreso**: el alumno elige un solo semestre (1° a 6°). Entrega solo el "Historial académico original", la carta de Acuerdos de Convivencia y las Autorizaciones. Si el alumno tiene baja temporal o más de 4 materias adeudadas, se bloquea el trámite en línea y se le remite a la Oficina de Control Escolar. **El dato de la BD prevalece sobre lo que declare el alumno.**
+- **Reingreso**: el alumno elige un solo semestre (1° a 6°). Entrega solo el "Historial académico original", la carta de Acuerdos de Convivencia y las Autorizaciones (y, en Enfermería, su Acuerdo). Si el alumno tiene baja temporal o más de 4 materias adeudadas, se bloquea el trámite en línea y se le remite a la Oficina de Control Escolar. **El dato de la BD prevalece sobre lo que declare el alumno.**
 - **Reinscripción / reingreso sin CURP en la BD**: se piden la escuela de procedencia y el subsistema (`DGETI`, `ESTATAL`, `OTRO_SUBSISTEMA`, `CONALEP`). Si viene de una escuela estatal o de otro subsistema, se agrega "Convalidación de estudios". **CONALEP** es un subsistema separado: no puede reinscribirse ni hacer reingreso, debe tramitar nuevo ingreso (lo bloquean `app.js` y `Codigo.gs`).
-- **Enfermería General**: requiere además el formato de la especialidad (Acuerdo general de Enfermería).
+- **Enfermería General**: requiere además el formato de la especialidad (Acuerdo general de Enfermería) en todos los trámites.
 - A cada especialidad se le asigna un color de folder en la inscripción. Los formatos oficiales están en la carpeta de Drive "FORMATOS PARA REINSCRIPCIÓN 2025-2".
 - La **lista de documentos** tiene una sola fuente: `CONFIG_DOCUMENTOS` y `CONFIG_FORMATOS`, consultada con `action=documentos`. El frontend no lleva una lista propia.
   - `CONFIG_DOCUMENTOS.TRAMITES` y `CONFIG_FORMATOS.TRAMITE`: lista separada por comas de `NUEVO_INGRESO`, `REINSCRIPCION`, `REINGRESO` y `OTRA_ESCUELA` (reinscripción o reingreso de un alumno que no está en la BD). Vacío o `TODOS` = todos los trámites.
