@@ -41,7 +41,7 @@
 
       <!-- 3. Nombre -->
       <section class="paso hidden" data-paso="nombre">
-        <h2>Nombre del alumno</h2>
+        <h2>Datos del alumno</h2>
         <div class="grid-3">
           <div class="field"><label for="apellidoPaterno">Primer apellido</label><input type="text" id="apellidoPaterno" class="mayus" autocomplete="off" /></div>
           <div class="field"><label for="apellidoMaterno">Segundo apellido <span class="opc">(si tiene)</span></label><input type="text" id="apellidoMaterno" class="mayus" autocomplete="off" /></div>
@@ -53,6 +53,15 @@
             <button type="button" id="btnIntercambiarApellidos" class="btn btn-warning hidden">Intercambiar apellidos</button>
             <button type="button" id="btnIntercambiarNombres" class="btn btn-warning hidden">Invertir nombres</button>
           </div>
+        </div>
+
+        <h3>Estado civil</h3>
+        <div class="opciones opciones-chicas" data-grupo="estadoCivil"></div>
+
+        <div id="bloqueMunNac" class="hidden">
+          <h3><label for="munNacSel">Municipio donde nació</label></h3>
+          <select id="munNacSel" class="hidden"></select>
+          <input type="text" id="munNacOtro" class="mayus hidden" autocomplete="off" placeholder="Municipio donde nació" />
         </div>
       </section>
 
@@ -98,8 +107,9 @@
       <!-- 5. Contacto -->
       <section class="paso hidden" data-paso="contacto">
         <h2>Contacto</h2>
-        <div class="grid-2">
+        <div class="grid-3">
           <div class="field"><label for="telAlumno">Celular del alumno</label><input type="tel" id="telAlumno" class="tel" inputmode="numeric" maxlength="10" placeholder="10 dígitos" /></div>
+          <div class="field"><label for="telCasa">Teléfono de casa <span class="opc">(si tiene)</span></label><input type="tel" id="telCasa" class="tel" inputmode="numeric" maxlength="10" placeholder="10 dígitos" /></div>
           <div class="field"><label for="correoAlumno">Correo del alumno</label><input type="email" id="correoAlumno" inputmode="email" autocapitalize="off" placeholder="nombre@correo.com" /></div>
         </div>
 
@@ -131,7 +141,17 @@
 
         <h3>Municipio</h3>
         <div class="opciones opciones-chicas" data-grupo="municipio"></div>
+        <div id="bloqueMunOtro" class="grid-2 espacio-arriba hidden">
+          <select id="estadoViveSel" aria-label="Estado"></select>
+          <select id="municipioViveSel" aria-label="Municipio"></select>
+        </div>
         <input type="text" id="municipioOtro" class="mayus espacio-arriba hidden" autocomplete="off" placeholder="Municipio y estado" />
+
+        <div id="bloqueLocalidad" class="hidden">
+          <h3><label for="localidadSel">Localidad</label></h3>
+          <select id="localidadSel" class="hidden"></select>
+          <input type="text" id="localidadOtra" class="mayus espacio-arriba hidden" autocomplete="off" placeholder="Nombre de la localidad" />
+        </div>
 
         <h3>¿La madre, padre o tutor vive en el mismo domicilio?</h3>
         <div class="opciones opciones-chicas" data-grupo="mismaDireccion"></div>
@@ -148,10 +168,12 @@
 
         <div id="preguntasSalud"></div>
 
+        <div class="field espacio-arriba"><label for="nss">Número de Seguridad Social (NSS) <span class="opc">(si lo tienes)</span></label><input type="text" id="nss" class="corto" inputmode="numeric" maxlength="11" autocomplete="off" placeholder="11 dígitos" /></div>
+
         <details class="mas">
           <summary>Más datos (opcional)</summary>
           <div class="grid-2">
-            <div class="field"><label for="noAfiliacion">Número de afiliación o NSS</label><input type="text" id="noAfiliacion" inputmode="numeric" autocomplete="off" /></div>
+            <div class="field"><label for="noAfiliacion">Otro número de afiliación (ISSSTE, PEMEX…)</label><input type="text" id="noAfiliacion" inputmode="numeric" autocomplete="off" /></div>
             <div class="field"><label for="hospitalAlterno">Hospital donde prefieren atenderlo</label><input type="text" id="hospitalAlterno" class="mayus" autocomplete="off" /></div>
           </div>
         </details>
