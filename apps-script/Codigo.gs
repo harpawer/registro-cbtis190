@@ -337,7 +337,8 @@ function construirListaDocumentos_(params) {
   const reins = tramite !== 'NUEVO_INGRESO';
   const info = {
     tramite: tramite,
-    otraEscuela: reins && !params.curpEnBD, // reinscripción o reingreso de un alumno que no está en la base
+    // Solo un reingreso puede venir de otra escuela; la reinscripción es siempre de alumnos de este plantel.
+    otraEscuela: tramite === 'REINGRESO' && Boolean(params.otraEscuela),
     tipoProcedencia: String(params.tipoProcedencia || '').toUpperCase()
   };
 
@@ -416,11 +417,19 @@ function doGet(e) {
 
       const alumno = buscarAlumnoPorClave_(clave);
       const salud = alumno.encontrado ? buscarSaludPorCurp_(alumno.CURP) : null;
+      // Matrícula oficial vigente (MATRICULA_REFERENCIA): solo identificación, semestre, turno y carrera.
+      const ref = typeof estaEnMatricula_ === 'function' ? estaEnMatricula_(clave) : null;
+      const matricula = ref ? {
+        MATRICULA: String(ref.MATRICULA || ''), APELLIDO_PATERNO: String(ref.APELLIDO_PATERNO || ''),
+        APELLIDO_MATERNO: String(ref.APELLIDO_MATERNO || ''), NOMBRE_S: String(ref.NOMBRE_S || ''),
+        SEMESTRE: String(ref.SEMESTRE || ''), TURNO: String(ref.TURNO || ''), CARRERA: String(ref.CARRERA || '')
+      } : null;
       return responderJSON({
         ok: true,
         data: {
           ...alumno,
-          salud: salud
+          salud: salud,
+          matricula: matricula
         }
       });
     }
@@ -431,7 +440,7 @@ function doGet(e) {
         tramite: p.tramite,
         carrera: carrera,
         tipoProcedencia: p.tipoProcedencia,
-        curpEnBD: p.curpEnBD === 'true'
+        otraEscuela: p.otraEscuela === 'true'
       });
       const resp = { ok: true, documentos: docs, config: periodosVigentes_() };
       if (!carrera) {
@@ -512,18 +521,26 @@ function guardarRegistroConCandado_(e) {
     return { ok: false, mensaje: 'La CURP debe tener exactamente 18 caracteres.' };
   }
 
-  const carrera = carreraValida_(payload.carreraAsignada || payload.opcionCarrera1);
-  if (!carrera) {
-    return { ok: false, faltaEspecialidad: true, mensaje: 'Elige una especialidad de la lista. Es obligatoria para continuar.' };
-  }
-
   const alumnoExistente = buscarAlumnoPorClave_(curp);
   const tramite = String(payload.tramite || 'NUEVO_INGRESO').toUpperCase();
   if (TRAMITES_VALIDOS.indexOf(tramite) < 0) {
     return { ok: false, mensaje: 'Trámite no válido. Recarga la página e intenta de nuevo.' };
   }
-  const reins = tramite !== 'NUEVO_INGRESO';
-  const otraEscuela = reins && !alumnoExistente.encontrado;
+  const nuevo = tramite === 'NUEVO_INGRESO';
+  const enMatricula = typeof estaEnMatricula_ === 'function' ? estaEnMatricula_(curp) : null;
+
+  // Especialidad. En reinscripción y reingreso, la de la matrícula oficial prevalece sobre la elegida.
+  // En nuevo ingreso se guardan las 3 opciones y CARRERA_ASIGNADA queda vacía hasta que Control Escolar asigne.
+  const deMatricula = !nuevo && enMatricula ? carreraValida_(enMatricula.CARRERA) : '';
+  const carrera = deMatricula || carreraValida_(payload.carreraAsignada || payload.opcionCarrera1);
+  if (!carrera) {
+    return { ok: false, faltaEspecialidad: true, mensaje: 'Elige una especialidad de la lista. Es obligatoria para continuar.' };
+  }
+  const opcion2 = nuevo ? carreraValida_(payload.opcionCarrera2) : '';
+  const opcion3 = nuevo ? carreraValida_(payload.opcionCarrera3) : '';
+
+  // Solo un reingreso puede venir de otra escuela: no está en esta base ni en la matrícula y dijo que no estudió aquí.
+  const otraEscuela = tramite === 'REINGRESO' && !alumnoExistente.encontrado && !enMatricula && payload.estudioAqui !== true;
 
   // CONALEP es un subsistema separado: sus alumnos entran por nuevo ingreso (misma regla en app.js).
   const procedencia = String(payload.tipoProcedencia || '') + ' ' + String(payload.escuelaProcedencia || '');
@@ -560,7 +577,11 @@ function guardarRegistroConCandado_(e) {
   const resultadoAlumno = guardarOActualizarAlumno_({
     ...payload,
     curp: curp,
-    carreraAsignada: carrera,
+    carreraAsignada: nuevo ? '' : carrera,
+    opcionCarrera1: carrera,
+    opcionCarrera2: opcion2,
+    opcionCarrera3: opcion3,
+    matricula: String(payload.matricula || (enMatricula && enMatricula.MATRICULA) || ''),
     alertaConcordanciaCurp: validacion.estado
   });
 
@@ -597,7 +618,7 @@ function guardarRegistroConCandado_(e) {
     tramite: tramite,
     carrera: carrera,
     tipoProcedencia: payload.tipoProcedencia || '',
-    curpEnBD: alumnoExistente.encontrado
+    otraEscuela: otraEscuela
   });
 
   const noFicha = resultadoAlumno.noFicha;
@@ -768,7 +789,7 @@ function guardarOActualizarAlumno_(data) {
     'NOMBRE_ELEGIDO': String(data.nombreElegido || '').trim().toUpperCase(),
     'SEMESTRE_ACTUAL': semestresStr || String(data.semestreActual || '1°'),
     'TURNO': String(data.turno || '').trim().toUpperCase(),
-    'CARRERA_ASIGNADA': String(data.carreraAsignada || data.opcionCarrera1 || '').trim().toUpperCase(),
+    'CARRERA_ASIGNADA': String(data.carreraAsignada || '').trim().toUpperCase(), // nuevo ingreso: la asigna Control Escolar
     'OPCION_CARRERA_1': String(data.opcionCarrera1 || '').trim().toUpperCase(),
     'OPCION_CARRERA_2': String(data.opcionCarrera2 || '').trim().toUpperCase(),
     'OPCION_CARRERA_3': String(data.opcionCarrera3 || '').trim().toUpperCase(),
@@ -780,6 +801,7 @@ function guardarOActualizarAlumno_(data) {
     'SEXO_CURP': dc.sexo || '',
     'ENTIDAD_NACIMIENTO': dc.entidad || '',
     'ID_SECUNDARIA': String(sec.ID_SECUNDARIA || '').trim(),
+    'CCT_SECUNDARIA': String(sec.CCT || '').trim().toUpperCase(), // primera columna del layout de SISEEMS
     'TIPO_SECUNDARIA': String(sec.TIPO_SECUNDARIA || '').trim().toUpperCase(),
     'SOSTENIMIENTO_SECUNDARIA': String(sec.SOSTENIMIENTO || '').trim().toUpperCase(),
     'PROMEDIO_SECUNDARIA': promedio >= 6 && promedio <= 10 ? Math.round(promedio * 100) / 100 : '',

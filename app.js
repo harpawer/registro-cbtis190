@@ -115,6 +115,8 @@ const E = {
   tipoProcedencia: '',
   tieneBeca: '',
   estadoCivil: '',
+  opcionesCarrera: [], // nuevo ingreso: hasta 3 especialidades en orden de preferencia
+  estudioAqui: '',     // reingreso sin registro: SI / NO
   municipio: '',
   mismaDireccion: '',
   parentescoTutor: '',
@@ -128,6 +130,19 @@ const E = {
 let catalogos = { carreras: [], secundarias: [], bachilleratos: [], becas: [], semestresReinscripcion: [], cargado: false };
 let agenda = []; // [{fecha, etiqueta, horarios:[{horario, libres}]}]
 let curpExisteEnBD = false;
+let enMatricula = null; // datos mínimos de la matrícula oficial vigente (MATRICULA_REFERENCIA), si la CURP aparece
+
+/** ¿El alumno ya es (o fue) de este plantel? Está en esta base o en la matrícula vigente. */
+function esAlumnoConocido() { return curpExisteEnBD || Boolean(enMatricula); }
+/** Solo un reingreso puede venir de otra escuela; la reinscripción es siempre de alumnos de aquí. */
+function vieneDeOtraEscuela() { return E.tramite === 'REINGRESO' && !esAlumnoConocido() && E.estudioAqui === 'NO'; }
+/** Especialidad de la matrícula, como aparece en el catálogo, o ''. */
+function carreraDeMatricula() {
+  if (!enMatricula || !enMatricula.CARRERA) return '';
+  const k = normalizaTexto(enMatricula.CARRERA);
+  return catalogos.carreras.find(c => normalizaTexto(c) === k) || '';
+}
+function normalizaTexto(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim(); }
 let registroPrecargado = null;
 let ultimaCurpBuscada = '';
 
@@ -145,7 +160,7 @@ const PROCEDENCIAS = [
 // CONALEP es un subsistema separado: sus alumnos entran por nuevo ingreso (lo valida también Codigo.gs).
 const TEXTO_CONALEP = 'Los alumnos de CONALEP deben tramitar Nuevo ingreso.';
 function vieneDeConalep() {
-  if (!esReins() || curpExisteEnBD) return false;
+  if (!vieneDeOtraEscuela()) return false;
   return E.tipoProcedencia === 'CONALEP' || /CONALEP/.test(valorEscuela('bachilleratoSel', 'escuelaProcedencia'));
 }
 const PARENTESCOS = [
@@ -409,11 +424,13 @@ async function consultarRegistro_(curp) {
   nota.textContent = 'Buscando…';
 
   curpExisteEnBD = false;
+  enMatricula = null;
   registroPrecargado = null;
   try {
     const resp = await fetch(`${APPS_SCRIPT_URL}?action=buscar&clave=${encodeURIComponent(curp)}`);
     const json = await resp.json();
     if (elCurp.value !== curp) return; // el usuario la cambió mientras tanto
+    enMatricula = (json.ok && json.data && json.data.matricula) || null;
     if (json.ok && json.data && json.data.encontrado) {
       const d = json.data;
       curpExisteEnBD = true;
@@ -437,6 +454,16 @@ async function consultarRegistro_(curp) {
       }
       nota.className = 'nota ok';
       nota.textContent = '✓ Ya tenemos tu registro. Llenamos tu nombre.';
+    } else if (enMatricula) {
+      // Alumno de la matrícula vigente: se llena su nombre (solo identificación)
+      elPat.value = enMatricula.APELLIDO_PATERNO || elPat.value;
+      elMat.value = enMatricula.APELLIDO_MATERNO || elMat.value;
+      elNom.value = enMatricula.NOMBRE_S || elNom.value;
+      nota.className = 'nota ok';
+      nota.textContent = '✓ Te encontramos en la matrícula. Llenamos tu nombre.';
+    } else if (E.tramite === 'REINSCRIPCION') {
+      nota.className = 'nota aviso';
+      nota.textContent = 'No encontramos esta CURP en la matrícula actual. Revisa que esté bien escrita. Si es correcta, puedes continuar y Control Escolar lo revisará.';
     } else {
       nota.className = 'nota ok';
       nota.textContent = '✓ CURP correcta.';
@@ -544,10 +571,66 @@ function validarPasoNombre() {
 
 /* ================== Paso: especialidad, semestre y procedencia ================== */
 
+/** Nuevo ingreso: botones de especialidad con el orden de preferencia (1.ª, 2.ª, 3.ª). */
+function dibujarOpcionesCarrera() {
+  E.opcionesCarrera = E.opcionesCarrera.filter(c => catalogos.carreras.includes(c));
+  const cont = document.querySelector('[data-grupo="carrera"]');
+  cont.replaceChildren();
+  cont.setAttribute('role', 'group');
+  catalogos.carreras.forEach(c => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'opcion';
+    b.dataset.valor = c;
+    const orden = document.createElement('span');
+    orden.className = 'opcion-orden';
+    const t = document.createElement('span');
+    t.className = 'opcion-texto';
+    t.textContent = c;
+    b.append(orden, t);
+    b.addEventListener('click', () => {
+      const i = E.opcionesCarrera.indexOf(c);
+      if (i >= 0) E.opcionesCarrera.splice(i, 1);
+      else if (E.opcionesCarrera.length < 3) E.opcionesCarrera.push(c);
+      ocultarError();
+      marcarCarreras();
+    });
+    cont.appendChild(b);
+  });
+  marcarCarreras();
+}
+function marcarCarreras() {
+  E.carrera = E.opcionesCarrera[0] || '';
+  document.querySelectorAll('[data-grupo="carrera"] .opcion').forEach(b => {
+    const i = E.opcionesCarrera.indexOf(b.dataset.valor);
+    b.classList.toggle('activa', i >= 0);
+    b.setAttribute('aria-pressed', i >= 0 ? 'true' : 'false');
+    b.querySelector('.opcion-orden').textContent = i >= 0 ? `${i + 1}.ª` : '';
+  });
+}
+
 function prepararPasoEscuela() {
   // Especialidades desde CAT_CARRERAS
+  const nota = $('notaCarrera');
+  mostrar(nota, false);
   if (catalogos.carreras.length) {
-    dibujarOpciones('carrera', catalogos.carreras.map(c => ({ valor: c, texto: c })));
+    const deMatricula = E.tramite !== 'NUEVO_INGRESO' ? carreraDeMatricula() : '';
+    if (E.tramite === 'NUEVO_INGRESO') {
+      $('tituloCarrera').textContent = 'Elige 3 especialidades, en orden de preferencia';
+      nota.textContent = 'Toca primero la que más te interesa. Para quitar una, tócala otra vez.';
+      mostrar(nota, true);
+      dibujarOpcionesCarrera();
+    } else if (deMatricula) {
+      // La especialidad de la matrícula prevalece: no se elige otra
+      $('tituloCarrera').textContent = 'Especialidad';
+      nota.textContent = 'Es la especialidad que tienes registrada en la matrícula.';
+      mostrar(nota, true);
+      E.carrera = deMatricula;
+      dibujarOpciones('carrera', [{ valor: deMatricula, texto: deMatricula }]);
+    } else {
+      $('tituloCarrera').textContent = 'Especialidad';
+      dibujarOpciones('carrera', catalogos.carreras.map(c => ({ valor: c, texto: c })));
+    }
     mostrar($('carrerasError'), false);
   } else {
     document.querySelector('[data-grupo="carrera"]').replaceChildren();
@@ -569,6 +652,9 @@ function prepararPasoEscuela() {
     dibujarOpciones('semestres', lista.map(s => ({ valor: s, texto: `${s} semestre` })), {
       alCambiar: (v) => { E.semestres = [v]; marcarOpciones('semestres'); }
     });
+    // Con la matrícula se propone el semestre siguiente al que cursa
+    const actual = enMatricula ? parseInt(String(enMatricula.SEMESTRE).replace(/\D/g, ''), 10) : 0;
+    if (!E.semestres.length && actual && lista.includes(`${actual + 1}°`)) { E.semestres = [`${actual + 1}°`]; marcarOpciones('semestres'); }
     if (!lista.length) {
       errSem.textContent = 'La reinscripción en línea no está abierta. Acude a Servicios Escolares.';
       mostrar(errSem, true);
@@ -590,7 +676,15 @@ function prepararPasoEscuela() {
   mostrar($('bloqueSecundaria'), pideSecundaria);
   if (pideSecundaria) llenarSelectorEscuela('secundariaSel', 'secundariaOtra', catalogos.secundarias.map(s => s.nombre), 'Elige tu secundaria');
 
-  const pideProcedencia = esReins() && !curpExisteEnBD;
+  // Reingreso de alguien que no está en la base ni en la matrícula: ¿estudió aquí antes?
+  const preguntaEstudio = E.tramite === 'REINGRESO' && !esAlumnoConocido();
+  mostrar($('bloqueEstudioAqui'), preguntaEstudio);
+  if (preguntaEstudio) {
+    dibujarOpciones('estudioAqui', [{ valor: 'SI', texto: 'Sí' }, { valor: 'NO', texto: 'No, vengo de otra escuela' }], { alCambiar: prepararPasoEscuela });
+  } else {
+    E.estudioAqui = '';
+  }
+  const pideProcedencia = vieneDeOtraEscuela();
   mostrar($('bloqueProcedencia'), pideProcedencia);
   mostrar($('avisoConalep'), pideProcedencia && vieneDeConalep());
   if (pideProcedencia) {
@@ -695,14 +789,19 @@ function prepararBachilleratos() {
 }
 
 function validarPasoEscuela() {
+  if (E.tramite === 'NUEVO_INGRESO') {
+    const faltan = Math.min(3, catalogos.carreras.length) - E.opcionesCarrera.length;
+    if (faltan > 0) return E.opcionesCarrera.length ? `Elige ${faltan === 1 ? 'una especialidad más' : `${faltan} especialidades más`} (son 3 en orden de preferencia).` : 'Elige tus 3 especialidades en orden de preferencia.';
+  }
   if (!E.carrera) return 'Elige tu especialidad.';
+  if (E.tramite === 'REINGRESO' && !esAlumnoConocido() && !E.estudioAqui) return 'Contesta si estudiaste antes en el CBTis 190.';
   if (esReins() && !E.semestres.length) return 'Elige el semestre.';
   if (E.tramite === 'NUEVO_INGRESO') {
     if ($('secundariaSel').value === '' && !$('secundariaSel').classList.contains('hidden')) return 'Elige tu secundaria.';
     if (!valorEscuela('secundariaSel', 'secundariaOtra')) return 'Escribe el nombre de tu secundaria.';
     if (promedio() === null) return 'Escribe tu promedio de secundaria, de 6.0 a 10.0.';
   }
-  if (esReins() && !curpExisteEnBD) {
+  if (vieneDeOtraEscuela()) {
     if (!E.tipoProcedencia) return 'Elige de qué tipo de escuela vienes.';
     if (vieneDeConalep()) return TEXTO_CONALEP;
     if ($('bachilleratoSel').value === '' && !$('bachilleratoSel').classList.contains('hidden')) return 'Elige tu escuela de procedencia.';
@@ -1035,7 +1134,9 @@ function dibujarResumen() {
     ['Trámite', textoDe(TRAMITES, E.tramite)],
     ['CURP', elCurp.value],
     ['Alumno', mayus([elPat.value, elMat.value, elNom.value].filter(Boolean).join(' '))],
-    ['Especialidad', E.carrera],
+    ...(E.tramite === 'NUEVO_INGRESO'
+      ? [['Especialidades', E.opcionesCarrera.map((c, i) => `${i + 1}.ª ${c}`).join(' · ')]]
+      : [['Especialidad', E.carrera]]),
     ['Semestre', E.semestres.join(', ')],
     ...(E.tramite === 'NUEVO_INGRESO' ? [['Promedio', String(promedio() ?? '')]] : []),
     ['Beca', E.tieneBeca === 'SI' ? valorEscuela('becaSel', 'becaOtra') : 'No'],
@@ -1061,11 +1162,11 @@ function dibujarResumen() {
 /* ================== Envío ================== */
 
 function construirPayload() {
-  const procedencia = curpExisteEnBD
-    ? (registroPrecargado.NOMBRE_SECUNDARIA_CAPTURADO || '')
-    : (E.tramite === 'NUEVO_INGRESO'
-      ? valorEscuela('secundariaSel', 'secundariaOtra')
-      : valorEscuela('bachilleratoSel', 'escuelaProcedencia'));
+  const procedencia = E.tramite === 'NUEVO_INGRESO'
+    ? valorEscuela('secundariaSel', 'secundariaOtra')
+    : vieneDeOtraEscuela()
+      ? valorEscuela('bachilleratoSel', 'escuelaProcedencia')
+      : (registroPrecargado ? registroPrecargado.NOMBRE_SECUNDARIA_CAPTURADO || '' : '');
 
   const payload = {
     tramite: E.tramite,
@@ -1076,8 +1177,9 @@ function construirPayload() {
     semestreDestino: E.semestres.join(', '),
     // materiasAdeudadas y bajaTemporal no se envían: el servidor usa el dato de la BD.
     escuelaProcedencia: procedencia,
-    tipoProcedencia: esReins() && !curpExisteEnBD ? E.tipoProcedencia : '',
-    idSecundaria: (E.tramite === 'NUEVO_INGRESO' && !curpExisteEnBD)
+    tipoProcedencia: vieneDeOtraEscuela() ? E.tipoProcedencia : '',
+    estudioAqui: E.tramite === 'REINGRESO' ? (esAlumnoConocido() || E.estudioAqui === 'SI') : null,
+    idSecundaria: E.tramite === 'NUEVO_INGRESO'
       ? ((catalogos.secundarias.find(s => s.nombre === $('secundariaSel').value) || {}).id || '')
       : '',
     promedioSecundaria: E.tramite === 'NUEVO_INGRESO' ? promedio() : '',
@@ -1100,8 +1202,11 @@ function construirPayload() {
     direccionTutor: E.mismaDireccion === 'NO' ? mayus(val('direccionTutor')) : '',
     tieneBeca: E.tieneBeca === 'SI',
     nombreBeca: E.tieneBeca === 'SI' ? valorEscuela('becaSel', 'becaOtra') : '',
-    carreraAsignada: E.carrera,
+    carreraAsignada: E.tramite === 'NUEVO_INGRESO' ? '' : E.carrera, // nuevo ingreso: la asigna Control Escolar
     opcionCarrera1: E.carrera,
+    opcionCarrera2: E.tramite === 'NUEVO_INGRESO' ? (E.opcionesCarrera[1] || '') : '',
+    opcionCarrera3: E.tramite === 'NUEVO_INGRESO' ? (E.opcionesCarrera[2] || '') : '',
+    matricula: enMatricula ? String(enMatricula.MATRICULA || '') : (registroPrecargado ? String(registroPrecargado.MATRICULA_NO_CONTROL || '').toUpperCase() : ''),
     apellidoPaterno: mayus(elPat.value),
     apellidoMaterno: mayus(elMat.value),
     nombres: mayus(elNom.value),
@@ -1250,7 +1355,7 @@ async function pedirDocumentos() {
     tramite: E.tramite,
     carrera: E.carrera,
     tipoProcedencia: E.tipoProcedencia,
-    curpEnBD: String(curpExisteEnBD)
+    otraEscuela: String(vieneDeOtraEscuela())
   });
   try {
     const json = await (await fetch(`${APPS_SCRIPT_URL}?${q}`)).json();

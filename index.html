@@ -67,7 +67,8 @@
 
       <!-- 4. Escuela -->
       <section class="paso hidden" data-paso="escuela">
-        <h2>Especialidad</h2>
+        <h2 id="tituloCarrera">Especialidad</h2>
+        <p id="notaCarrera" class="nota hidden"></p>
         <div class="opciones" data-grupo="carrera"></div>
         <p id="carrerasError" class="nota err hidden"></p>
 
@@ -83,6 +84,11 @@
           <input type="text" id="secundariaOtra" class="mayus espacio-arriba hidden" autocomplete="off" placeholder="Nombre de la secundaria" />
           <h3><label for="promedio">Promedio final de secundaria</label></h3>
           <input type="text" id="promedio" class="corto" inputmode="decimal" maxlength="4" autocomplete="off" placeholder="Ej. 8.7" />
+        </div>
+
+        <div id="bloqueEstudioAqui" class="bloque hidden">
+          <h3>¿Estudiaste antes en el CBTis 190?</h3>
+          <div class="opciones opciones-chicas" data-grupo="estudioAqui"></div>
         </div>
 
         <div id="bloqueProcedencia" class="bloque hidden">
