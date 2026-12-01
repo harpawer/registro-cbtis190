@@ -169,8 +169,8 @@ function pf_convivencia_(D, d) {
   D.p('El texto completo de las Normas se consulta en el enlace indicado en el comprobante de ficha o en Servicios Escolares.', { sz: 8.5, col: PF.GRIS, a: 6 });
   D.seccion('PADRE, MADRE O TUTOR 1');
   D.tabla([['Nombre', pf_v_(d.tutor, 30), 'Teléfono', pf_v_(d.telTutor, 12)]], [70, 230, 70, 100]);
-  D.seccion('PADRE, MADRE O TUTOR 2 (si aplica)');
-  D.tabla([['Nombre', pf_v_('', 30), 'Teléfono', pf_v_('', 12)]], [70, 230, 70, 100]);
+  D.seccion('PADRE, MADRE, TUTOR O ADULTO AUTORIZADO 2');
+  D.tabla([['Nombre', pf_v_(d.c2, 30), 'Teléfono', pf_v_(d.t2, 12)]], [70, 230, 70, 100]);
   D.seccion('ALUMNO(A)');
   D.tabla([['Nombre', d.nombre, 'Teléfono', pf_v_(d.tel, 12)], ['Semestre y grupo', d.semestre + ' · grupo ______', 'Especialidad', d.carrera]], [70, 230, 70, 100]);
   D.firmas(['Firma del padre, madre o tutor 1', 'Firma del padre, madre o tutor 2', 'Firma del alumno(a)']);
