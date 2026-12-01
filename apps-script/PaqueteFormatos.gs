@@ -300,7 +300,7 @@ var PF_PLANTILLAS = [
   { k: 'SOL_NI', nombre: '01 Solicitud de inscripción (nuevo ingreso)', tramite: 'NUEVO INGRESO', carreras: '', build: function (D, d) { d.reins = false; pf_solicitud_(D, d, []); } },
   { k: 'SOL_RE', nombre: '02 Solicitud de reinscripción', tramite: 'REINSCRIPCIÓN', carreras: '', build: function (D, d) { d.reins = true; pf_solicitud_(D, d, []); } },
   { k: 'CONV', nombre: '03 Carta de aceptación de las Normas y Acuerdos de Convivencia', tramite: 'TODOS', carreras: '', build: pf_convivencia_ },
-  { k: 'UTIL', nombre: '04 Consentimiento de revisión de útiles escolares', tramite: 'NUEVO INGRESO, REINSCRIPCIÓN', carreras: '', build: pf_utiles_ },
+  // 04 Consentimiento de revisión de útiles: retirado del paquete por decisión de Servicios Escolares (2026-12-01).
   { k: 'ENF', nombre: '05 Acuerdo general de la especialidad de Enfermería', tramite: 'TODOS', carreras: 'ENFERMERÍA GENERAL', build: pf_enfermeria_ },
   { k: 'AUT', nombre: '06 Autorizaciones del padre, madre o tutor (imagen, PAP, celular y canchas)', tramite: 'TODOS', carreras: '', build: pf_voluntarias_ },
   { k: 'REC', nombre: '07 Autorización de personas para contactar y recoger al alumno', tramite: 'TODOS', carreras: '', build: pf_recoger_ }
@@ -420,10 +420,12 @@ function pf_rellenar_(b, d, docs) {
 }
 
 /* ---------- arma el paquete dentro de un documento existente (después del comprobante) o en uno nuevo ---------- */
+var PF_RETIRADOS = ['UTIL']; // formatos que ya no se piden aunque sigan en CONFIG_FORMATOS
 function pf_plantillasDe_(d) {
   var tramite = cyc_tramite_(d.tramite) || (d.reins ? 'REINSCRIPCION' : 'NUEVO_INGRESO'), k = cyc_norm_(d.carrera);
   return cyc_tabla_('CONFIG_FORMATOS').filas.filter(function (r) {
     if (!r.ID_DOC || /^no$/i.test(String(r.ACTIVO).trim())) return false;
+    if (PF_RETIRADOS.indexOf(String(r.CLAVE).trim()) >= 0) return false;
     if (!cyc_aplicaTramite_(r.TRAMITE, tramite)) return false; // TRAMITE: lista separada por comas, o TODOS
     var L = String(r.CARRERAS || '').split(/[,;|]/).map(cyc_norm_).filter(String);
     return !L.length || L.indexOf(k) >= 0;
@@ -442,7 +444,6 @@ function pf_agregarFormatos_(b, a, tipo, info) {
     D.salto = function () { pf_limpiarFinal_(b); salto(); };
     if (!reingreso) { D.salto(); pf_solicitud_(D, d, docs); }
     D.salto(); pf_convivencia_(D, d);
-    if (!reingreso) { D.salto(); pf_utiles_(D, d); }
     if (pf_esEnfermeria_(d.carrera)) { D.salto(); pf_enfermeria_(D, d); } // Enfermería lo pide en todos los trámites
     D.salto(); pf_voluntarias_(D, d);
     D.salto(); pf_recoger_(D, d);
@@ -460,7 +461,6 @@ function pf_listaFormatos_(d) {
   var reingreso = d.tramite === 'REINGRESO';
   var L = reingreso ? [] : [solicitud];
   L.push('Carta de aceptación de las Normas y Acuerdos de Convivencia Escolar');
-  if (!reingreso) L.push('Consentimiento de revisión de útiles escolares (el tutor marca si autoriza o no)');
   if (pf_esEnfermeria_(d.carrera)) L.push('Acuerdo general de la especialidad de Enfermería');
   L.push('Autorizaciones del padre, madre o tutor: imagen, Primeros Auxilios Psicológicos, celular y canchas (el tutor marca si autoriza o no)');
   L.push('Autorización de personas para contactar y recoger al alumno (firmada por el tutor y los contactos 2 y 3)');
