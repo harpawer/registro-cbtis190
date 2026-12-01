@@ -8,7 +8,8 @@
  *   getDisponibilidad()                      → días y horarios con lugares libres (doGet?action=disponibilidad)
  *   reservarCita(curp, fecha, hora)          → aparta la cita con cupo, con candado propio (uso desde el editor)
  *   reservarCitaSinLock_(curp, fecha, hora)  → igual, sin candado: la usa doPost, que ya tiene el candado tomado
- *   generarComprobante(curp)                 → comprobante de ficha en PDF (doPost lo regresa al guardar)
+ *   generarComprobante(curp, opciones)       → comprobante de ficha en PDF (doPost lo regresa al guardar;
+ *                                              opciones: tramite, otraEscuela, tipoProcedencia, enviarCorreo)
  *   configurarHojas()                        → crea las pestañas de configuración (ejecútala una vez)
  *
  * descargarComprobante() y descargarFormatos() no se exponen en la API pública: buscan solo por CURP
@@ -127,7 +128,12 @@ function generarComprobante(curp, opciones) {
   var colorFolder = cyc_colorFolder_(carrera);
   var folder = [String(G.FOLDER || '').trim(), colorFolder ? 'color ' + colorFolder : ''].filter(String).join(', ');
   if (folder && colorFolder && porOpcion) folder += ' (color de tu 1.ª opción; si te asignan otra carrera, usa el color de esa carrera)';
-  var docs = cyc_documentosDe_(carrera);
+  // Trámite: lo manda doPost; si no viene (reimpresión), se deduce del periodo de la última inscripción.
+  var tramite = cyc_tramite_(opciones.tramite) ||
+    (String(a.PERIODO_ULTIMA_INSCRIPCION || '').trim() === String(periodosVigentes_().nuevoIngreso.periodo || '').trim() ? 'NUEVO_INGRESO' : 'REINSCRIPCION');
+  var nuevo = tramite === 'NUEVO_INGRESO';
+  var info = { tramite: tramite, otraEscuela: !!opciones.otraEscuela, tipoProcedencia: opciones.tipoProcedencia || '' };
+  var docs = cyc_documentosDe_(carrera, info);
   var nombre = String(a.NOMBRE_COMPLETO_OFICIAL || [a.APELLIDO_PATERNO, a.APELLIDO_MATERNO, a.NOMBRE_S].join(' ')).trim();
   var ficha = String(a.NO_FICHA || '');
 
@@ -147,8 +153,8 @@ function generarComprobante(curp, opciones) {
     p0.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
     p0.editAsText().setBold(true).setFontSize(fs(11)).setForegroundColor('#6B1D2F');
     p(CYC.DEPTO, { c: true, sz: 10, a: 10 });
-    p('COMPROBANTE DE FICHA DE PREINSCRIPCIÓN', { c: true, b: true, sz: 14, a: 10 });
-    var datos = [['Número de ficha', ficha], ['Aspirante', nombre], ['CURP', curp], [porOpcion ? 'Carrera (1.ª opción)' : 'Carrera asignada', carrera],
+    p(nuevo ? 'COMPROBANTE DE FICHA DE PREINSCRIPCIÓN' : tramite === 'REINGRESO' ? 'COMPROBANTE DE REINGRESO' : 'COMPROBANTE DE REINSCRIPCIÓN', { c: true, b: true, sz: 14, a: 10 });
+    var datos = [['Número de ficha', ficha], [nuevo ? 'Aspirante' : 'Alumno', nombre], ['CURP', curp], [porOpcion ? 'Carrera (1.ª opción)' : 'Carrera asignada', carrera],
       ['Fecha de la cita', cita ? cyc_fechaLarga_(cyc_iso_(cita.FECHA_CITA)) : 'Sin cita: acude en horario de ventanilla'], ['Horario', cita ? String(cita.HORARIO_CITA) : ''],
       ['Lugar', G.LUGAR], ['Folder', folder]].filter(function (r) { return r[1]; });
     var tb = b.appendTable(datos); tb.setBorderColor('#B8975A');
@@ -177,7 +183,7 @@ function generarComprobante(curp, opciones) {
       if (conFormatos) {
       p('', { a: 2 }); p('FORMATOS QUE DEBES ENTREGAR FIRMADOS (vienen en las páginas siguientes, ya con tus datos)', { b: true, sz: 11, a: 2 });
       p('Todos son de entrega obligatoria. Imprímelos y revisa los datos. Los llena y firma tu madre, padre o tutor (tú firmas solo donde se indica); en las autorizaciones, el tutor marca si autoriza o no. Si falta una firma se registra como pendiente; no impide la inscripción.', { sz: 8.5, col: '#555555', a: 4 });
-      pf_listaFormatos_(pf_datos_(a, 'nuevo')).forEach(function (t) { var li = b.appendListItem(t); li.setGlyphType(DocumentApp.GlyphType.HOLLOW_BULLET); li.editAsText().setFontSize(fs(10)).setBold(true).setForegroundColor('#000000'); li.setSpacingAfter(2); });
+      pf_listaFormatos_(pf_datos_(a, tramite)).forEach(function (t) { var li = b.appendListItem(t); li.setGlyphType(DocumentApp.GlyphType.HOLLOW_BULLET); li.editAsText().setFontSize(fs(10)).setBold(true).setForegroundColor('#000000'); li.setSpacingAfter(2); });
     }
     seccion('PARA CONSULTAR (no es necesario imprimir)', '', docs.filter(function (d) { return tipo(d) === 'q'; }));
     if (G.INDICACIONES) { p('', { a: 2 }); p('INDICACIONES', { b: true, sz: 11 }); p(G.INDICACIONES, { sz: 9.5 }); }
@@ -200,7 +206,7 @@ function generarComprobante(curp, opciones) {
   }
   doc = DocumentApp.openById(doc.getId());
   var b = doc.getBody();
-  if (conFormatos) pf_agregarFormatos_(b, a, 'nuevo');
+  if (conFormatos) pf_agregarFormatos_(b, a, tramite, info);
   pf_limpiarFinal_(b);
   doc.saveAndClose();
 
@@ -238,14 +244,46 @@ function cyc_colorFolder_(carrera) {
   var r = cyc_tabla_('CAT_CARRERAS').filas.filter(function (x) { return cyc_norm_(x.NOMBRE_CARRERA) === k; })[0];
   return r ? String(r.COLOR_FOLDER || '').trim() : '';
 }
-/* CARRERAS vacío = aplica a todas; si no, lista separada por comas (ej. ENFERMERÍA GENERAL) */
-function cyc_documentosDe_(carrera) {
-  var k = cyc_norm_(carrera);
-  return cyc_tabla_('CONFIG_DOCUMENTOS').filas.filter(function (d) {
+/* Clave de trámite: NUEVO_INGRESO, REINSCRIPCION o REINGRESO. Acepta también 'nuevo', 'NUEVO INGRESO', 'REINSCRIPCIÓN', etc. */
+function cyc_tramite_(t) {
+  var k = cyc_norm_(t).replace(/[\s-]+/g, '_');
+  if (/^NUEVO/.test(k)) return 'NUEVO_INGRESO';
+  if (/^REINGRESO/.test(k)) return 'REINGRESO';
+  if (/^REINSCRIP/.test(k)) return 'REINSCRIPCION';
+  return '';
+}
+/*
+ * ¿Una fila de CONFIG_DOCUMENTOS (columna TRAMITES) o CONFIG_FORMATOS (columna TRAMITE) aplica a este trámite?
+ * Lista separada por comas: NUEVO_INGRESO, REINSCRIPCION, REINGRESO, OTRA_ESCUELA.
+ * Vacío, TODOS o AMBOS = todos los trámites. OTRA_ESCUELA = reinscripción o reingreso de un alumno que no está en la base.
+ */
+function cyc_aplicaTramite_(valor, tramite, otraEscuela) {
+  var L = String(valor || '').split(/[,;|]/).map(function (x) { return cyc_norm_(x).replace(/[\s-]+/g, '_'); }).filter(String);
+  if (!L.length || L.indexOf('TODOS') >= 0 || L.indexOf('AMBOS') >= 0) return true;
+  if (otraEscuela && L.indexOf('OTRA_ESCUELA') >= 0) return true;
+  return L.some(function (x) { return cyc_tramite_(x) === tramite; });
+}
+/*
+ * Documentos que le tocan a una carrera y un trámite.
+ *   info: { tramite, otraEscuela (true si es reinscripción/reingreso y no estaba en la base), tipoProcedencia }
+ * CARRERAS vacío = aplica a todas; si no, lista separada por comas (ej. ENFERMERÍA GENERAL).
+ * Sin trámite (llamadas antiguas) no se filtra por trámite.
+ */
+function cyc_documentosDe_(carrera, info) {
+  info = info || {};
+  var k = cyc_norm_(carrera), tramite = cyc_tramite_(info.tramite);
+  var docs = cyc_tabla_('CONFIG_DOCUMENTOS').filas.filter(function (d) {
     if (!d.DOCUMENTO) return false;
+    if (tramite && !cyc_aplicaTramite_(d.TRAMITES, tramite, info.otraEscuela)) return false;
     var L = String(d.CARRERAS || '').split(/[,;|]/).map(cyc_norm_).filter(String);
     return !L.length || L.indexOf(k) >= 0;
   }).sort(function (x, y) { return (+x.ORDEN || 0) - (+y.ORDEN || 0); });
+  var proc = String(info.tipoProcedencia || '').toUpperCase();
+  if (tramite && tramite !== 'NUEVO_INGRESO' && info.otraEscuela && (proc === 'ESTATAL' || proc === 'OTRO_SUBSISTEMA')) {
+    docs.unshift({ DOCUMENTO: 'Convalidación de estudios', ORIGINAL: 'Sí', COPIAS: '1', OBLIGATORIO: 'Sí', TIPO: 'Documento',
+      ESPECIFICACIONES: 'Requerida al provenir de escuela estatal o de otro subsistema educativo.' });
+  }
+  return docs;
 }
 
 /* El aspirante vuelve a descargar su comprobante (por ejemplo, ya con su carrera asignada) */

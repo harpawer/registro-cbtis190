@@ -114,6 +114,9 @@ const E = {
   semestres: [],
   tipoProcedencia: '',
   tieneBeca: '',
+  estadoCivil: '',
+  opcionesCarrera: [], // nuevo ingreso: hasta 3 especialidades en orden de preferencia
+  estudioAqui: '',     // reingreso sin registro: SI / NO
   municipio: '',
   mismaDireccion: '',
   parentescoTutor: '',
@@ -127,6 +130,19 @@ const E = {
 let catalogos = { carreras: [], secundarias: [], bachilleratos: [], becas: [], semestresReinscripcion: [], cargado: false };
 let agenda = []; // [{fecha, etiqueta, horarios:[{horario, libres}]}]
 let curpExisteEnBD = false;
+let enMatricula = null; // datos mínimos de la matrícula oficial vigente (MATRICULA_REFERENCIA), si la CURP aparece
+
+/** ¿El alumno ya es (o fue) de este plantel? Está en esta base o en la matrícula vigente. */
+function esAlumnoConocido() { return curpExisteEnBD || Boolean(enMatricula); }
+/** Solo un reingreso puede venir de otra escuela; la reinscripción es siempre de alumnos de aquí. */
+function vieneDeOtraEscuela() { return E.tramite === 'REINGRESO' && !esAlumnoConocido() && E.estudioAqui === 'NO'; }
+/** Especialidad de la matrícula, como aparece en el catálogo, o ''. */
+function carreraDeMatricula() {
+  if (!enMatricula || !enMatricula.CARRERA) return '';
+  const k = normalizaTexto(enMatricula.CARRERA);
+  return catalogos.carreras.find(c => normalizaTexto(c) === k) || '';
+}
+function normalizaTexto(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim(); }
 let registroPrecargado = null;
 let ultimaCurpBuscada = '';
 
@@ -138,8 +154,15 @@ const TRAMITES = [
 const PROCEDENCIAS = [
   { valor: 'DGETI', texto: 'CBTis / CETis (DGETI)' },
   { valor: 'ESTATAL', texto: 'Escuela estatal' },
-  { valor: 'OTRO_SUBSISTEMA', texto: 'Otro (CONALEP, COBAEV…)' }
+  { valor: 'OTRO_SUBSISTEMA', texto: 'Otro subsistema (CETMAR, CBTA…)' },
+  { valor: 'CONALEP', texto: 'CONALEP' }
 ];
+// CONALEP es un subsistema separado: sus alumnos entran por nuevo ingreso (lo valida también Codigo.gs).
+const TEXTO_CONALEP = 'Los alumnos de CONALEP deben tramitar Nuevo ingreso.';
+function vieneDeConalep() {
+  if (!vieneDeOtraEscuela()) return false;
+  return E.tipoProcedencia === 'CONALEP' || /CONALEP/.test(valorEscuela('bachilleratoSel', 'escuelaProcedencia'));
+}
 const PARENTESCOS = [
   { valor: 'MADRE', texto: 'Madre' },
   { valor: 'PADRE', texto: 'Padre' },
@@ -252,8 +275,13 @@ function irAPaso(indice) {
 
   actualizarAvance();
 
-  if (paso.id === 'escuela') prepararPasoEscuela();
-  if (paso.id === 'nombre') actualizarValidacionCURP();
+  if (paso.id === 'escuela') {
+    // Si ya se agotaron los reintentos, al volver a este paso se intenta otra vez.
+    if (!catalogos.cargado && !cargandoCatalogos) { intentosCatalogos = 0; cargarCatalogos(); }
+    prepararPasoEscuela();
+  }
+  if (paso.id === 'nombre') { actualizarValidacionCURP(); prepararMunicipioNacimiento(); }
+  if (paso.id === 'domicilio' && E.municipio) prepararMunicipioVive();
   if (paso.id === 'revisar') dibujarResumen();
 
   const seccion = document.querySelector(`.paso[data-paso="${paso.id}"]`);
@@ -272,16 +300,30 @@ function mostrarError(texto) {
   const el = $('pasoError');
   el.textContent = texto;
   mostrar(el, true);
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
+
+const TEXTO_FALLA = 'Ocurrió un error. Intenta de nuevo; si se repite, recarga la página.';
 function ocultarError() { mostrar($('pasoError'), false); }
 
 $('formExpediente').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const paso = pasosVisibles()[pasoActual];
-  const error = await paso.validar();
-  if (error) { mostrarError(error); return; }
-  if (paso.id === 'revisar') { enviar(); return; }
-  irAPaso(pasoActual + 1);
+  try {
+    const paso = pasosVisibles()[pasoActual];
+    const error = await paso.validar();
+    if (error) { mostrarError(error); return; }
+    if (paso.id === 'revisar') { await enviar(); return; }
+    irAPaso(pasoActual + 1);
+  } catch (err) {
+    console.error(err);
+    mostrarError(TEXTO_FALLA); // la página nunca se queda quieta sin decir nada
+  }
+});
+
+// Cualquier otra falla inesperada mientras se llena el formulario también se avisa.
+window.addEventListener('unhandledrejection', (e) => {
+  console.error(e.reason);
+  if (!$('formExpediente').classList.contains('hidden')) mostrarError(TEXTO_FALLA);
 });
 
 $('btnAtras').addEventListener('click', () => irAPaso(pasoActual - 1));
@@ -382,11 +424,13 @@ async function consultarRegistro_(curp) {
   nota.textContent = 'Buscando…';
 
   curpExisteEnBD = false;
+  enMatricula = null;
   registroPrecargado = null;
   try {
     const resp = await fetch(`${APPS_SCRIPT_URL}?action=buscar&clave=${encodeURIComponent(curp)}`);
     const json = await resp.json();
     if (elCurp.value !== curp) return; // el usuario la cambió mientras tanto
+    enMatricula = (json.ok && json.data && json.data.matricula) || null;
     if (json.ok && json.data && json.data.encontrado) {
       const d = json.data;
       curpExisteEnBD = true;
@@ -410,6 +454,16 @@ async function consultarRegistro_(curp) {
       }
       nota.className = 'nota ok';
       nota.textContent = '✓ Ya tenemos tu registro. Llenamos tu nombre.';
+    } else if (enMatricula) {
+      // Alumno de la matrícula vigente: se llena su nombre (solo identificación)
+      elPat.value = enMatricula.APELLIDO_PATERNO || elPat.value;
+      elMat.value = enMatricula.APELLIDO_MATERNO || elMat.value;
+      elNom.value = enMatricula.NOMBRE_S || elNom.value;
+      nota.className = 'nota ok';
+      nota.textContent = '✓ Te encontramos en la matrícula. Llenamos tu nombre.';
+    } else if (E.tramite === 'REINSCRIPCION') {
+      nota.className = 'nota aviso';
+      nota.textContent = 'No encontramos esta CURP en la matrícula actual. Revisa que esté bien escrita. Si es correcta, puedes continuar y Control Escolar lo revisará.';
     } else {
       nota.className = 'nota ok';
       nota.textContent = '✓ CURP correcta.';
@@ -510,19 +564,81 @@ $('btnIntercambiarNombres').addEventListener('click', () => {
 function validarPasoNombre() {
   if (!elPat.value.trim()) return 'Escribe el primer apellido.';
   if (!elNom.value.trim()) return 'Escribe el nombre o nombres.';
+  if (!E.estadoCivil) return 'Elige el estado civil.';
+  if (!$('bloqueMunNac').classList.contains('hidden') && !valorEscuela('munNacSel', 'munNacOtro')) return 'Elige el municipio donde nació.';
   return ''; // la concordancia con la CURP solo avisa, no bloquea
 }
 
 /* ================== Paso: especialidad, semestre y procedencia ================== */
 
+/** Nuevo ingreso: botones de especialidad con el orden de preferencia (1.ª, 2.ª, 3.ª). */
+function dibujarOpcionesCarrera() {
+  E.opcionesCarrera = E.opcionesCarrera.filter(c => catalogos.carreras.includes(c));
+  const cont = document.querySelector('[data-grupo="carrera"]');
+  cont.replaceChildren();
+  cont.setAttribute('role', 'group');
+  catalogos.carreras.forEach(c => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'opcion';
+    b.dataset.valor = c;
+    const orden = document.createElement('span');
+    orden.className = 'opcion-orden';
+    const t = document.createElement('span');
+    t.className = 'opcion-texto';
+    t.textContent = c;
+    b.append(orden, t);
+    b.addEventListener('click', () => {
+      const i = E.opcionesCarrera.indexOf(c);
+      if (i >= 0) E.opcionesCarrera.splice(i, 1);
+      else if (E.opcionesCarrera.length < 3) E.opcionesCarrera.push(c);
+      ocultarError();
+      marcarCarreras();
+    });
+    cont.appendChild(b);
+  });
+  marcarCarreras();
+}
+function marcarCarreras() {
+  E.carrera = E.opcionesCarrera[0] || '';
+  document.querySelectorAll('[data-grupo="carrera"] .opcion').forEach(b => {
+    const i = E.opcionesCarrera.indexOf(b.dataset.valor);
+    b.classList.toggle('activa', i >= 0);
+    b.setAttribute('aria-pressed', i >= 0 ? 'true' : 'false');
+    b.querySelector('.opcion-orden').textContent = i >= 0 ? `${i + 1}.ª` : '';
+  });
+}
+
 function prepararPasoEscuela() {
   // Especialidades desde CAT_CARRERAS
+  const nota = $('notaCarrera');
+  mostrar(nota, false);
   if (catalogos.carreras.length) {
-    dibujarOpciones('carrera', catalogos.carreras.map(c => ({ valor: c, texto: c })));
+    const deMatricula = E.tramite !== 'NUEVO_INGRESO' ? carreraDeMatricula() : '';
+    if (E.tramite === 'NUEVO_INGRESO') {
+      $('tituloCarrera').textContent = 'Elige 3 especialidades, en orden de preferencia';
+      nota.textContent = 'Toca primero la que más te interesa. Para quitar una, tócala otra vez.';
+      mostrar(nota, true);
+      dibujarOpcionesCarrera();
+    } else if (deMatricula) {
+      // La especialidad de la matrícula prevalece: no se elige otra
+      $('tituloCarrera').textContent = 'Especialidad';
+      nota.textContent = 'Es la especialidad que tienes registrada en la matrícula.';
+      mostrar(nota, true);
+      E.carrera = deMatricula;
+      dibujarOpciones('carrera', [{ valor: deMatricula, texto: deMatricula }]);
+    } else {
+      $('tituloCarrera').textContent = 'Especialidad';
+      dibujarOpciones('carrera', catalogos.carreras.map(c => ({ valor: c, texto: c })));
+    }
     mostrar($('carrerasError'), false);
   } else {
     document.querySelector('[data-grupo="carrera"]').replaceChildren();
-    $('carrerasError').textContent = 'No se pudieron cargar las especialidades. Revisa tu conexión y recarga la página.';
+    const fallo = intentosCatalogos >= MAX_INTENTOS_CATALOGOS && !cargandoCatalogos;
+    $('carrerasError').className = fallo ? 'nota err' : 'nota';
+    $('carrerasError').textContent = fallo
+      ? 'No se pudieron cargar las especialidades. Revisa tu conexión y recarga la página.'
+      : 'Cargando especialidades…';
     mostrar($('carrerasError'), true);
   }
 
@@ -536,6 +652,9 @@ function prepararPasoEscuela() {
     dibujarOpciones('semestres', lista.map(s => ({ valor: s, texto: `${s} semestre` })), {
       alCambiar: (v) => { E.semestres = [v]; marcarOpciones('semestres'); }
     });
+    // Con la matrícula se propone el semestre siguiente al que cursa
+    const actual = enMatricula ? parseInt(String(enMatricula.SEMESTRE).replace(/\D/g, ''), 10) : 0;
+    if (!E.semestres.length && actual && lista.includes(`${actual + 1}°`)) { E.semestres = [`${actual + 1}°`]; marcarOpciones('semestres'); }
     if (!lista.length) {
       errSem.textContent = 'La reinscripción en línea no está abierta. Acude a Servicios Escolares.';
       mostrar(errSem, true);
@@ -557,8 +676,17 @@ function prepararPasoEscuela() {
   mostrar($('bloqueSecundaria'), pideSecundaria);
   if (pideSecundaria) llenarSelectorEscuela('secundariaSel', 'secundariaOtra', catalogos.secundarias.map(s => s.nombre), 'Elige tu secundaria');
 
-  const pideProcedencia = esReins() && !curpExisteEnBD;
+  // Reingreso de alguien que no está en la base ni en la matrícula: ¿estudió aquí antes?
+  const preguntaEstudio = E.tramite === 'REINGRESO' && !esAlumnoConocido();
+  mostrar($('bloqueEstudioAqui'), preguntaEstudio);
+  if (preguntaEstudio) {
+    dibujarOpciones('estudioAqui', [{ valor: 'SI', texto: 'Sí' }, { valor: 'NO', texto: 'No, vengo de otra escuela' }], { alCambiar: prepararPasoEscuela });
+  } else {
+    E.estudioAqui = '';
+  }
+  const pideProcedencia = vieneDeOtraEscuela();
   mostrar($('bloqueProcedencia'), pideProcedencia);
+  mostrar($('avisoConalep'), pideProcedencia && vieneDeConalep());
   if (pideProcedencia) {
     dibujarOpciones('tipoProcedencia', PROCEDENCIAS, { alCambiar: prepararBachilleratos });
     prepararBachilleratos();
@@ -568,7 +696,6 @@ function prepararPasoEscuela() {
   dibujarOpciones('tieneBeca', [{ valor: 'NO', texto: 'No' }, { valor: 'SI', texto: 'Sí' }], { alCambiar: prepararBeca });
   prepararBeca();
 
-  if (!catalogos.cargado) cargarCatalogos(); // reintenta si la primera carga falló
 }
 
 function prepararBeca() {
@@ -624,8 +751,32 @@ function valorEscuela(selId, inputId) {
   });
 });
 
+function avisarConalep() { mostrar($('avisoConalep'), vieneDeConalep()); }
+$('escuelaProcedencia').addEventListener('input', avisarConalep);
+$('bachilleratoSel').addEventListener('change', avisarConalep);
+
+$('btnCambiarNuevoIngreso').addEventListener('click', () => {
+  E.tramite = 'NUEVO_INGRESO';
+  E.tipoProcedencia = '';
+  E.semestres = [];
+  $('escuelaProcedencia').value = '';
+  $('bachilleratoSel').value = '';
+  marcarOpciones('tramite');
+  mostrar($('avisoConalep'), false);
+  // Con el nuevo trámite se revisa otra vez la CURP (por ejemplo, si ya tiene ficha).
+  const pasoCurp = pasosVisibles().findIndex(p => p.id === 'curp');
+  const pasoEscuela = pasosVisibles().findIndex(p => p.id === 'escuela');
+  irAPaso(verificarControlEscolar() ? pasoEscuela : pasoCurp);
+});
+
 function prepararBachilleratos() {
+  avisarConalep();
   const sel = $('bachilleratoSel');
+  if (E.tipoProcedencia === 'CONALEP') { // no hay lista: se le pide cambiar a nuevo ingreso
+    mostrar(sel, false);
+    mostrar($('escuelaProcedencia'), false);
+    return;
+  }
   if (!E.tipoProcedencia) { // primero se elige el subsistema
     mostrar(sel, false);
     mostrar($('escuelaProcedencia'), false);
@@ -638,15 +789,21 @@ function prepararBachilleratos() {
 }
 
 function validarPasoEscuela() {
+  if (E.tramite === 'NUEVO_INGRESO') {
+    const faltan = Math.min(3, catalogos.carreras.length) - E.opcionesCarrera.length;
+    if (faltan > 0) return E.opcionesCarrera.length ? `Elige ${faltan === 1 ? 'una especialidad más' : `${faltan} especialidades más`} (son 3 en orden de preferencia).` : 'Elige tus 3 especialidades en orden de preferencia.';
+  }
   if (!E.carrera) return 'Elige tu especialidad.';
+  if (E.tramite === 'REINGRESO' && !esAlumnoConocido() && !E.estudioAqui) return 'Contesta si estudiaste antes en el CBTis 190.';
   if (esReins() && !E.semestres.length) return 'Elige el semestre.';
   if (E.tramite === 'NUEVO_INGRESO') {
     if ($('secundariaSel').value === '' && !$('secundariaSel').classList.contains('hidden')) return 'Elige tu secundaria.';
     if (!valorEscuela('secundariaSel', 'secundariaOtra')) return 'Escribe el nombre de tu secundaria.';
     if (promedio() === null) return 'Escribe tu promedio de secundaria, de 6.0 a 10.0.';
   }
-  if (esReins() && !curpExisteEnBD) {
+  if (vieneDeOtraEscuela()) {
     if (!E.tipoProcedencia) return 'Elige de qué tipo de escuela vienes.';
+    if (vieneDeConalep()) return TEXTO_CONALEP;
     if ($('bachilleratoSel').value === '' && !$('bachilleratoSel').classList.contains('hidden')) return 'Elige tu escuela de procedencia.';
     if (!valorEscuela('bachilleratoSel', 'escuelaProcedencia')) return 'Escribe el nombre de tu escuela de procedencia.';
   }
@@ -673,16 +830,173 @@ $('promedio').addEventListener('input', () => {
 
 /* ================== Paso: domicilio ================== */
 
+/*
+ * Catálogo INEGI (pestañas CAT_MUNICIPIOS y CAT_LOCALIDADES, ver CatalogoInegi.gs).
+ * Las claves se piden al servidor por estado o por municipio y se guardan en memoria.
+ * Si el catálogo no está cargado, se escribe el nombre y se guarda sin clave.
+ */
+const ESTADOS_INEGI = Object.keys(ENTIDADES_CURP).filter(k => k !== 'NE')
+  .map((k, i) => ({ clave: String(i + 1).padStart(2, '0'), curp: k, nombre: ENTIDADES_CURP[k] }));
+const VERACRUZ = '30';
+const cacheInegi = {};
+
+async function pedirInegi(clave, query) {
+  if (!cacheInegi[clave]) {
+    cacheInegi[clave] = fetch(`${APPS_SCRIPT_URL}?${new URLSearchParams(query)}`)
+      .then(r => r.json())
+      .then(j => (j.ok && (j.municipios || j.localidades)) || [])
+      .catch(() => { delete cacheInegi[clave]; return []; });
+  }
+  return cacheInegi[clave];
+}
+const municipiosDe = (estado) => pedirInegi(`m${estado}`, { action: 'municipios', estado });
+const localidadesDe = (estado, municipio) => pedirInegi(`l${estado}${municipio}`, { action: 'localidades', estado, municipio });
+
+const normaliza = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
+
+/** Llena un <select> con [{clave, nombre}] y la opción "Otra" al final. Sin lista, muestra el campo de texto. */
+function llenarSelectorClaves(selId, inputId, lista, textoInicial, conOtra = true) {
+  const sel = $(selId);
+  const previo = sel.value;
+  sel.replaceChildren();
+  if (!lista.length) {
+    mostrar(sel, false);
+    mostrar($(inputId), true);
+    return;
+  }
+  const agregar = (valor, texto) => {
+    const op = document.createElement('option');
+    op.value = valor;
+    op.textContent = texto;
+    sel.appendChild(op);
+  };
+  agregar('', textoInicial);
+  lista.forEach(x => agregar(x.clave, capitalizar(x.nombre)));
+  if (conOtra) agregar(OTRA, 'Otra (no está en la lista)');
+  sel.value = (previo === OTRA || lista.some(x => x.clave === previo)) ? previo : '';
+  mostrar(sel, true);
+  mostrar($(inputId), sel.value === OTRA);
+}
+
+/** Clave elegida en un selector, o '' si se eligió "Otra" o no hay lista. */
+function claveDe(selId) {
+  const sel = $(selId);
+  return (sel.classList.contains('hidden') || sel.value === OTRA) ? '' : sel.value;
+}
+/** Nombre elegido: el texto de la opción, o lo escrito en el campo "Otra". */
+function nombreDe(selId, inputId) {
+  const sel = $(selId);
+  if (sel.classList.contains('hidden') || sel.value === OTRA) return mayus(val(inputId));
+  return sel.value ? mayus(sel.options[sel.selectedIndex].textContent) : '';
+}
+
+[['munNacSel', 'munNacOtro'], ['localidadSel', 'localidadOtra']].forEach(([selId, inputId]) => {
+  $(selId).addEventListener('change', () => {
+    ocultarError();
+    const otra = $(selId).value === OTRA;
+    mostrar($(inputId), otra);
+    if (otra) $(inputId).focus();
+  });
+});
+
+/* ---- Estado civil y municipio de nacimiento (paso del nombre) ---- */
+
+dibujarOpciones('estadoCivil', [
+  { valor: 'SOLTERO', texto: 'Soltero(a)' },
+  { valor: 'CASADO', texto: 'Casado(a)' },
+  { valor: 'UNION_LIBRE', texto: 'Unión libre' },
+  { valor: 'OTRO', texto: 'Otro' }
+]);
+
+function estadoNacimiento() {
+  const e = ESTADOS_INEGI.find(x => x.curp === elCurp.value.slice(11, 13));
+  return e ? e.clave : ''; // vacío: nació en el extranjero
+}
+
+async function prepararMunicipioNacimiento() {
+  const estado = estadoNacimiento();
+  mostrar($('bloqueMunNac'), Boolean(estado));
+  if (!estado) return;
+  const sel = $('munNacSel');
+  if (sel.dataset.estado !== estado) { sel.value = ''; $('munNacOtro').value = ''; }
+  sel.dataset.estado = estado;
+  llenarSelectorClaves('munNacSel', 'munNacOtro', await municipiosDe(estado), 'Elige el municipio');
+}
+
+/* ---- Domicilio: municipio y localidad ---- */
+
 const MUNICIPIOS = ['BOCA DEL RÍO', 'VERACRUZ', 'MEDELLÍN DE BRAVO', 'ALVARADO']
   .map(m => ({ valor: m, texto: capitalizar(m) }))
   .concat([{ valor: 'OTRO', texto: 'Otro' }]);
 
-dibujarOpciones('municipio', MUNICIPIOS, {
-  alCambiar: (v) => {
-    mostrar($('municipioOtro'), v === 'OTRO');
-    if (v === 'OTRO') $('municipioOtro').focus();
+(function llenarEstados() {
+  const sel = $('estadoViveSel');
+  ESTADOS_INEGI.forEach(e => {
+    const op = document.createElement('option');
+    op.value = e.clave;
+    op.textContent = capitalizar(e.nombre);
+    sel.appendChild(op);
+  });
+  sel.value = VERACRUZ;
+})();
+
+let catalogoInegiListo = true; // false si el servidor no tiene CAT_MUNICIPIOS: se escribe el municipio
+let municipiosVeracruz = [];    // para resolver la clave de los botones de municipio
+
+dibujarOpciones('municipio', MUNICIPIOS, { alCambiar: prepararMunicipioVive });
+$('estadoViveSel').addEventListener('change', () => { $('municipioViveSel').value = ''; prepararMunicipioVive(); });
+$('municipioViveSel').addEventListener('change', () => { ocultarError(); prepararLocalidad(); });
+$('municipioOtro').addEventListener('input', () => prepararLocalidad()); // sin catálogo: la localidad se escribe
+
+async function prepararMunicipioVive() {
+  const otro = E.municipio === 'OTRO';
+  const estado = otro ? $('estadoViveSel').value : VERACRUZ;
+  const lista = await municipiosDe(estado);
+  catalogoInegiListo = lista.length > 0;
+  mostrar($('bloqueMunOtro'), otro && catalogoInegiListo);
+  mostrar($('municipioOtro'), otro && !catalogoInegiListo);
+  if (otro && catalogoInegiListo) {
+    const sel = $('municipioViveSel');
+    const previo = sel.value;
+    sel.replaceChildren();
+    [{ clave: '', nombre: 'Elige el municipio' }].concat(lista).forEach(m => {
+      const op = document.createElement('option');
+      op.value = m.clave;
+      op.textContent = m.clave ? capitalizar(m.nombre) : m.nombre;
+      sel.appendChild(op);
+    });
+    sel.value = lista.some(m => m.clave === previo) ? previo : '';
   }
-});
+  prepararLocalidad();
+}
+
+/** {estado, clave, nombre} del municipio donde vive; clave vacía si no hay catálogo. */
+function municipioVive() {
+  if (E.municipio === 'OTRO') {
+    if (!catalogoInegiListo) return { estado: '', clave: '', nombre: mayus(val('municipioOtro')) };
+    const sel = $('municipioViveSel');
+    return { estado: $('estadoViveSel').value, clave: sel.value, nombre: sel.value ? mayus(sel.options[sel.selectedIndex].textContent) : '' };
+  }
+  if (!E.municipio) return { estado: '', clave: '', nombre: '' };
+  const m = municipiosVeracruz.find(x => normaliza(x.nombre) === normaliza(E.municipio));
+  return { estado: VERACRUZ, clave: m ? m.clave : '', nombre: E.municipio };
+}
+
+async function prepararLocalidad() {
+  municipiosVeracruz = await municipiosDe(VERACRUZ);
+  const m = municipioVive();
+  const bloque = $('bloqueLocalidad');
+  if (!m.nombre) { mostrar(bloque, false); return; }
+  mostrar(bloque, true);
+  const lista = m.clave ? await localidadesDe(m.estado, m.clave) : [];
+  const sel = $('localidadSel');
+  const clave = `${m.estado}${m.clave}`;
+  if (sel.dataset.municipio !== clave) { sel.value = ''; $('localidadOtra').value = ''; }
+  sel.dataset.municipio = clave;
+  llenarSelectorClaves('localidadSel', 'localidadOtra', lista, 'Elige la localidad');
+  if (lista.length === 1) { sel.value = lista[0].clave; mostrar($('localidadOtra'), false); } // una sola: se elige sola
+}
+
 dibujarOpciones('mismaDireccion', [{ valor: 'SI', texto: 'Sí' }, { valor: 'NO', texto: 'No' }], {
   alCambiar: (v) => {
     mostrar($('direccionTutor'), v === 'NO');
@@ -691,9 +1005,13 @@ dibujarOpciones('mismaDireccion', [{ valor: 'SI', texto: 'Sí' }, { valor: 'NO',
 });
 
 $('cp').addEventListener('input', () => { $('cp').value = $('cp').value.replace(/\D/g, '').slice(0, 5); });
+$('nss').addEventListener('input', () => { $('nss').value = $('nss').value.replace(/\D/g, '').slice(0, 11); });
 
 function municipioEstado() {
-  return E.municipio === 'OTRO' ? mayus(val('municipioOtro')) : `${E.municipio}, VERACRUZ`;
+  const m = municipioVive();
+  if (E.municipio === 'OTRO' && !catalogoInegiListo) return m.nombre;
+  const estado = ESTADOS_INEGI.find(e => e.clave === m.estado);
+  return [m.nombre, estado ? estado.nombre : ''].filter(Boolean).join(', ');
 }
 
 function validarPasoDomicilio() {
@@ -701,7 +1019,9 @@ function validarPasoDomicilio() {
   if (!val('colonia')) return 'Escribe la colonia o fraccionamiento.';
   if (!/^\d{5}$/.test(val('cp'))) return 'El código postal lleva 5 dígitos.';
   if (!E.municipio) return 'Elige el municipio.';
-  if (E.municipio === 'OTRO' && !val('municipioOtro')) return 'Escribe el municipio y el estado.';
+  if (E.municipio === 'OTRO' && !catalogoInegiListo && !val('municipioOtro')) return 'Escribe el municipio y el estado.';
+  if (E.municipio === 'OTRO' && catalogoInegiListo && !$('municipioViveSel').value) return 'Elige el municipio.';
+  if (!nombreDe('localidadSel', 'localidadOtra')) return 'Elige la localidad.';
   if (!E.mismaDireccion) return 'Contesta si el tutor vive en el mismo domicilio.';
   if (E.mismaDireccion === 'NO' && !val('direccionTutor')) return 'Escribe el domicilio del tutor.';
   return '';
@@ -717,6 +1037,7 @@ document.querySelectorAll('input.tel').forEach(el => el.addEventListener('input'
 
 function validarPasoContacto() {
   if (!TEL_REGEX.test(val('telAlumno'))) return 'El celular del alumno lleva 10 dígitos.';
+  if (val('telCasa') && !TEL_REGEX.test(val('telCasa'))) return 'El teléfono de casa lleva 10 dígitos.';
   if (!CORREO_REGEX.test(val('correoAlumno'))) return 'Revisa el correo del alumno.';
   if (!E.parentescoTutor) return 'Elige si es madre, padre o tutor.';
   if (!val('nombreTutor')) return 'Escribe el nombre de la madre, padre o tutor.';
@@ -775,6 +1096,7 @@ function validarPasoSalud() {
     if (r.tiene === null) return `Contesta: ${p.pregunta}`;
     if (r.tiene && !r.detalle.trim()) return `Escribe cuál: ${p.pregunta}`;
   }
+  if (val('nss') && !/^\d{11}$/.test(val('nss'))) return 'El NSS lleva 11 dígitos.';
   return '';
 }
 
@@ -812,12 +1134,14 @@ function dibujarResumen() {
     ['Trámite', textoDe(TRAMITES, E.tramite)],
     ['CURP', elCurp.value],
     ['Alumno', mayus([elPat.value, elMat.value, elNom.value].filter(Boolean).join(' '))],
-    ['Especialidad', E.carrera],
+    ...(E.tramite === 'NUEVO_INGRESO'
+      ? [['Especialidades', E.opcionesCarrera.map((c, i) => `${i + 1}.ª ${c}`).join(' · ')]]
+      : [['Especialidad', E.carrera]]),
     ['Semestre', E.semestres.join(', ')],
     ...(E.tramite === 'NUEVO_INGRESO' ? [['Promedio', String(promedio() ?? '')]] : []),
     ['Beca', E.tieneBeca === 'SI' ? valorEscuela('becaSel', 'becaOtra') : 'No'],
     ['Tutor', `${mayus(val('nombreTutor'))} · ${val('telTutor')}`],
-    ['Domicilio', `${mayus(val('calle'))}, ${mayus(val('colonia'))}, ${val('cp')}, ${municipioEstado()}`],
+    ['Domicilio', [mayus(val('calle')), mayus(val('colonia')), val('cp'), nombreDe('localidadSel', 'localidadOtra'), municipioEstado()].filter(Boolean).join(', ')],
     ['Tipo de sangre', textoDe(SANGRE, E.tipoSangre)]
   ];
   if (E.citaFecha) {
@@ -838,11 +1162,11 @@ function dibujarResumen() {
 /* ================== Envío ================== */
 
 function construirPayload() {
-  const procedencia = curpExisteEnBD
-    ? (registroPrecargado.NOMBRE_SECUNDARIA_CAPTURADO || '')
-    : (E.tramite === 'NUEVO_INGRESO'
-      ? valorEscuela('secundariaSel', 'secundariaOtra')
-      : valorEscuela('bachilleratoSel', 'escuelaProcedencia'));
+  const procedencia = E.tramite === 'NUEVO_INGRESO'
+    ? valorEscuela('secundariaSel', 'secundariaOtra')
+    : vieneDeOtraEscuela()
+      ? valorEscuela('bachilleratoSel', 'escuelaProcedencia')
+      : (registroPrecargado ? registroPrecargado.NOMBRE_SECUNDARIA_CAPTURADO || '' : '');
 
   const payload = {
     tramite: E.tramite,
@@ -853,20 +1177,36 @@ function construirPayload() {
     semestreDestino: E.semestres.join(', '),
     // materiasAdeudadas y bajaTemporal no se envían: el servidor usa el dato de la BD.
     escuelaProcedencia: procedencia,
-    tipoProcedencia: esReins() && !curpExisteEnBD ? E.tipoProcedencia : '',
-    idSecundaria: (E.tramite === 'NUEVO_INGRESO' && !curpExisteEnBD)
+    tipoProcedencia: vieneDeOtraEscuela() ? E.tipoProcedencia : '',
+    estudioAqui: E.tramite === 'REINGRESO' ? (esAlumnoConocido() || E.estudioAqui === 'SI') : null,
+    idSecundaria: E.tramite === 'NUEVO_INGRESO'
       ? ((catalogos.secundarias.find(s => s.nombre === $('secundariaSel').value) || {}).id || '')
       : '',
     promedioSecundaria: E.tramite === 'NUEVO_INGRESO' ? promedio() : '',
     calleNumero: mayus(val('calle')),
     coloniaFracc: mayus(val('colonia')),
     cpMunicipioEstado: `${val('cp')}, ${municipioEstado()}`,
+    // Datos para SISEEMS (claves INEGI; el servidor las valida contra su catálogo)
+    estadoCivil: E.estadoCivil,
+    claveMunicipioNac: estadoNacimiento() ? claveDe('munNacSel') : '',
+    municipioNacimiento: estadoNacimiento() ? nombreDe('munNacSel', 'munNacOtro') : '',
+    claveEstadoVive: municipioVive().estado,
+    claveMunicipioVive: municipioVive().clave,
+    municipioVive: municipioVive().nombre,
+    claveLocalidadVive: claveDe('localidadSel'),
+    localidadVive: nombreDe('localidadSel', 'localidadOtra'),
+    cp: val('cp'),
+    telCasa: val('telCasa'),
+    nss: val('nss'),
     mismaDireccionTutor: E.mismaDireccion === 'SI',
     direccionTutor: E.mismaDireccion === 'NO' ? mayus(val('direccionTutor')) : '',
     tieneBeca: E.tieneBeca === 'SI',
     nombreBeca: E.tieneBeca === 'SI' ? valorEscuela('becaSel', 'becaOtra') : '',
-    carreraAsignada: E.carrera,
+    carreraAsignada: E.tramite === 'NUEVO_INGRESO' ? '' : E.carrera, // nuevo ingreso: la asigna Control Escolar
     opcionCarrera1: E.carrera,
+    opcionCarrera2: E.tramite === 'NUEVO_INGRESO' ? (E.opcionesCarrera[1] || '') : '',
+    opcionCarrera3: E.tramite === 'NUEVO_INGRESO' ? (E.opcionesCarrera[2] || '') : '',
+    matricula: enMatricula ? String(enMatricula.MATRICULA || '') : (registroPrecargado ? String(registroPrecargado.MATRICULA_NO_CONTROL || '').toUpperCase() : ''),
     apellidoPaterno: mayus(elPat.value),
     apellidoMaterno: mayus(elMat.value),
     nombres: mayus(elNom.value),
@@ -880,7 +1220,7 @@ function construirPayload() {
     contactoEmerg2Tel: val('contactoEmerg2Tel'),
     tipoSangre: E.tipoSangre,
     institucionSalud: E.institucionSalud,
-    noAfiliacion: mayus(val('noAfiliacion')) || 'NO TIENE',
+    noAfiliacion: mayus(val('noAfiliacion')) || val('nss') || 'NO TIENE',
     hospitalAlterno: mayus(val('hospitalAlterno')) || 'NINGUNO',
     // Lo que realmente marcó el usuario (pendiente de guardarse en el servidor, bloque A.4)
     consentimiento: { privacidad: $('aceptoPrivacidad').checked, fechaHora: new Date().toISOString() }
@@ -890,29 +1230,77 @@ function construirPayload() {
   return payload;
 }
 
+const ESPERA_MAXIMA_MS = 120000; // el comprobante en PDF tarda entre 20 y 60 segundos
+
 async function enviar() {
   const btn = $('btnSiguiente');
+  const aviso = $('enviandoAviso');
   btn.disabled = true;
   btn.textContent = 'Enviando…';
+  mostrar($('btnAtras'), false);
   ocultarError();
+  aviso.textContent = 'Guardando tu registro y preparando tu comprobante. Puede tardar hasta un minuto. No cierres esta página.';
+  mostrar(aviso, true);
+  aviso.scrollIntoView({ block: 'center', behavior: 'smooth' });
 
+  const control = new AbortController();
+  const limite = setTimeout(() => control.abort(), ESPERA_MAXIMA_MS);
   try {
-    const resp = await fetch(APPS_SCRIPT_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // evita la verificación previa de CORS
-      body: JSON.stringify(construirPayload())
-    });
-    const res = await resp.json();
+    let res;
+    try {
+      const resp = await fetch(APPS_SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // evita la verificación previa de CORS
+        body: JSON.stringify(construirPayload()),
+        signal: control.signal
+      });
+      res = await resp.json();
+    } catch (err) {
+      // Sin respuesta: puede que el registro sí se haya guardado. Se revisa antes de pedir que reenvíe.
+      const ficha = await fichaGuardada();
+      if (ficha !== null) {
+        await mostrarFinal({ ok: true, noFicha: ficha, comprobante: { error: 'sin respuesta' } });
+        return;
+      }
+      mostrarError(control.signal.aborted
+        ? 'El servidor tardó demasiado en responder. Intenta de nuevo en unos minutos.'
+        : 'Sin conexión. Revisa tu internet e intenta de nuevo.');
+      return;
+    }
     if (res.ok) {
       await mostrarFinal(res);
     } else {
       mostrarError(res.mensaje || 'No se pudo guardar. Intenta de nuevo.');
     }
   } catch (err) {
-    mostrarError('Sin conexión. Intenta de nuevo.');
+    console.error(err);
+    mostrarError(TEXTO_FALLA);
   } finally {
+    clearTimeout(limite);
+    mostrar(aviso, false);
     btn.disabled = false;
     btn.textContent = 'Enviar';
+    mostrar($('btnAtras'), !$('formExpediente').classList.contains('hidden'));
+  }
+}
+
+/**
+ * Después de un envío sin respuesta: ¿quedó guardado? Regresa el número de ficha ('' si no tiene)
+ * o null si no hay registro de este trámite. Solo se usa NO_FICHA y el periodo de la respuesta.
+ */
+async function fichaGuardada() {
+  try {
+    const resp = await fetch(`${APPS_SCRIPT_URL}?action=buscar&clave=${encodeURIComponent(elCurp.value)}`);
+    const json = await resp.json();
+    const d = json.ok && json.data;
+    if (!d || !d.encontrado) return null;
+    const periodo = String(d.PERIODO_ULTIMA_INSCRIPCION || '').trim();
+    const guardado = E.tramite === 'NUEVO_INGRESO'
+      ? !curpExisteEnBD // antes de enviar no existía y ahora sí
+      : Boolean(catalogos.periodoReinscripcion) && periodo === catalogos.periodoReinscripcion;
+    return guardado ? String(d.NO_FICHA || '').trim() : null;
+  } catch (err) {
+    return null;
   }
 }
 
@@ -923,7 +1311,8 @@ async function mostrarFinal(res) {
   const mensajes = [];
   if (comp.enviadoA) mensajes.push(`También lo enviamos a ${comp.enviadoA}.`);
   if (res.avisoCita) mensajes.push(`No se pudo apartar la cita: ${res.avisoCita}`);
-  if (comp.error) mensajes.push('El comprobante en PDF no está listo; puedes imprimir esta página.');
+  if (comp.error === 'sin respuesta') mensajes.push('Tu registro sí quedó guardado, pero no pudimos descargar el comprobante en PDF. Imprime esta página o pídelo en ventanilla.');
+  else if (comp.error) mensajes.push('El comprobante en PDF no está listo; puedes imprimir esta página.');
   $('mensajeFinal').textContent = mensajes.join(' ');
   mostrar($('mensajeFinal'), mensajes.length > 0);
 
@@ -935,14 +1324,20 @@ async function mostrarFinal(res) {
   mostrar($('citaFinal'), Boolean(cita));
 
   const btnPdf = $('btnPdf');
+  let pdfListo = false;
   if (comp.pdfBase64) {
-    const bytes = Uint8Array.from(atob(comp.pdfBase64), c => c.charCodeAt(0));
-    btnPdf.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-    btnPdf.download = comp.nombreArchivo || `Comprobante_${$('noFicha').textContent}.pdf`;
-    mostrar(btnPdf, true);
-  } else {
-    mostrar(btnPdf, false);
+    try {
+      const bytes = Uint8Array.from(atob(comp.pdfBase64), c => c.charCodeAt(0));
+      btnPdf.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      btnPdf.download = comp.nombreArchivo || `Comprobante_${$('noFicha').textContent}.pdf`;
+      pdfListo = true;
+    } catch (err) {
+      console.error(err);
+      $('mensajeFinal').textContent = 'El comprobante en PDF no se pudo abrir; puedes imprimir esta página.';
+      mostrar($('mensajeFinal'), true);
+    }
   }
+  mostrar(btnPdf, pdfListo);
 
   let docs = Array.isArray(res.documentos) ? res.documentos : [];
   if (!docs.length) docs = await pedirDocumentos();
@@ -960,7 +1355,7 @@ async function pedirDocumentos() {
     tramite: E.tramite,
     carrera: E.carrera,
     tipoProcedencia: E.tipoProcedencia,
-    curpEnBD: String(curpExisteEnBD)
+    otraEscuela: String(vieneDeOtraEscuela())
   });
   try {
     const json = await (await fetch(`${APPS_SCRIPT_URL}?${q}`)).json();
@@ -1028,9 +1423,20 @@ function nombreSecundaria(s) {
 // La fila "OTRA" de CAT_SECUNDARIAS no se lista: la página ya agrega su propia opción "Otra".
 const noEsOtra = (s) => String(s.CCT || '').trim().toUpperCase() !== 'OTRA' && !/^OTRA\b/i.test(nombreSecundaria(s));
 
+// Si la carga de catálogos falla (por ejemplo, el servidor tarda en despertar), se reintenta sola.
+const MAX_INTENTOS_CATALOGOS = 4;
+let intentosCatalogos = 0;
 let cargandoCatalogos = null;
 function cargarCatalogos() {
-  if (!cargandoCatalogos) cargandoCatalogos = cargarCatalogos_().finally(() => { cargandoCatalogos = null; });
+  if (!cargandoCatalogos) {
+    intentosCatalogos++;
+    cargandoCatalogos = cargarCatalogos_().finally(() => {
+      cargandoCatalogos = null;
+      if (catalogos.cargado) return;
+      if (intentosCatalogos < MAX_INTENTOS_CATALOGOS) setTimeout(cargarCatalogos, 2000 * intentosCatalogos);
+      else if (pasosVisibles()[pasoActual].id === 'escuela') prepararPasoEscuela(); // muestra el aviso de falla
+    });
+  }
   return cargandoCatalogos;
 }
 
@@ -1077,4 +1483,5 @@ async function cargarAgenda() {
 
 irAPaso(0);
 cargarCatalogos();
+municipiosDe(VERACRUZ); // se adelanta la lista del domicilio
 cargarAgenda();

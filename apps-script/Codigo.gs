@@ -12,6 +12,9 @@ const HOJAS_SISTEMA = {
   INSCRIPCIONES: 'INSCRIPCIONES_PERIODO'
 };
 
+// Lista cerrada de trámites; el servidor rechaza cualquier otro.
+const TRAMITES_VALIDOS = ['NUEVO_INGRESO', 'REINSCRIPCION', 'REINGRESO'];
+
 function leerConfigGeneral_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const hoja = ss.getSheetByName(HOJAS_SISTEMA.CONFIG_GENERAL);
@@ -101,6 +104,9 @@ const ENTIDADES_CURP = {
   VZ: 'VERACRUZ', YN: 'YUCATÁN', ZS: 'ZACATECAS', NE: 'NACIDO(A) EN EL EXTRANJERO'
 };
 const SEXOS_CURP = { H: 'HOMBRE', M: 'MUJER', X: 'NO BINARIO' };
+// Clave INEGI del estado (01–32) para cada código de entidad de la CURP; los códigos van en el orden de INEGI.
+const CLAVE_ESTADO_CURP = Object.keys(ENTIDADES_CURP).filter(k => k !== 'NE')
+  .reduce((o, k, i) => { o[k] = String(i + 1).padStart(2, '0'); return o; }, {});
 
 function datosDeCurp_(curp) {
   const c = String(curp || '').toUpperCase();
@@ -117,17 +123,21 @@ function datosDeCurp_(curp) {
     fecha: fecha,
     edad: edad,
     sexo: SEXOS_CURP[c.charAt(10)] || '',
-    entidad: ENTIDADES_CURP[c.slice(11, 13)] || ''
+    entidad: ENTIDADES_CURP[c.slice(11, 13)] || '',
+    claveEstado: CLAVE_ESTADO_CURP[c.slice(11, 13)] || '' // vacío si nació en el extranjero
   };
 }
 
 /**
  * ¿La CURP ya hizo este trámite?
+ *   Primero se busca en INSCRIPCIONES_PERIODO una fila con esa CURP y el periodo del trámite (no cancelada).
+ *   Además, para registros anteriores a esa pestaña:
  *   Nuevo ingreso: basta con que exista el registro.
  *   Reinscripción y reingreso: el registro existe y su último periodo es el periodo de reinscripción vigente
  *   (los alumnos de periodos anteriores sí pueden reinscribirse).
  */
-function yaTieneTramite_(alumno, tramite) {
+function yaTieneTramite_(alumno, tramite, curp) {
+  if (curp && buscarInscripcionPeriodo_(curp, periodoDeTramite_(tramite))) return true;
   if (!alumno || !alumno.encontrado) return false;
   if (tramite === 'NUEVO_INGRESO') return true;
   const vigente = String(leerConfigGeneral_().PERIODO_REINSCRIPCION || '').trim();
@@ -317,23 +327,26 @@ function evaluarRegularidadReingreso_(registroAlumno, payload) {
 /**
  * Lista de documentos y formatos para la página pública (action=documentos y doPost).
  * Usa los mismos filtros que el comprobante y el paquete de formatos:
- *   documentos → cyc_documentosDe_ (CONFIG_DOCUMENTOS, columna CARRERAS con lista exacta)
+ *   documentos → cyc_documentosDe_ (CONFIG_DOCUMENTOS, columnas CARRERAS y TRAMITES)
  *   formatos   → pf_plantillasDe_  (CONFIG_FORMATOS, por trámite y CARRERAS)
  * Así el Acuerdo de Enfermería solo aparece en Enfermería General.
  */
 function construirListaDocumentos_(params) {
-  const tramite = String(params.tramite || '').toUpperCase();
+  const tramite = cyc_tramite_(params.tramite) || 'NUEVO_INGRESO';
   const carrera = String(params.carrera || '').trim().toUpperCase();
-  const tipoProcedencia = String(params.tipoProcedencia || '').toUpperCase();
-  const curpEnBD = Boolean(params.curpEnBD);
-  const reins = tramite === 'REINSCRIPCION' || tramite === 'REINGRESO';
+  const reins = tramite !== 'NUEVO_INGRESO';
+  const info = {
+    tramite: tramite,
+    // Solo un reingreso puede venir de otra escuela; la reinscripción es siempre de alumnos de este plantel.
+    otraEscuela: tramite === 'REINGRESO' && Boolean(params.otraEscuela),
+    tipoProcedencia: String(params.tipoProcedencia || '').toUpperCase()
+  };
 
+  // CONFIG_DOCUMENTOS filtrado por carrera y trámite (columna TRAMITES); incluye la convalidación si aplica.
   const lista = [];
-
-  cyc_documentosDe_(carrera).forEach(d => {
+  cyc_documentosDe_(carrera, info).forEach(d => {
     const docNombre = String(d.DOCUMENTO || '').trim();
     if (!docNombre) return;
-    if (tramite !== 'NUEVO_INGRESO' && docNombre.toUpperCase().includes('CERTIFICADO DE SECUNDARIA')) return;
     const item = {
       documento: docNombre,
       original: String(d.ORIGINAL || 'No'),
@@ -345,25 +358,7 @@ function construirListaDocumentos_(params) {
     lista.push(item);
   });
 
-  if (tramite === 'REINGRESO') {
-    lista.unshift({
-      documento: 'Historial académico original',
-      original: 'Sí',
-      copias: '1',
-      especificaciones: 'Requerido para trámites de reingreso y validación de avance académico.'
-    });
-  }
-
-  if (reins && !curpEnBD && (tipoProcedencia === 'ESTATAL' || tipoProcedencia === 'OTRO_SUBSISTEMA')) {
-    lista.unshift({
-      documento: 'Convalidación de estudios',
-      original: 'Sí',
-      copias: '1',
-      especificaciones: 'Requerida al provenir de escuela estatal o de otro subsistema educativo.'
-    });
-  }
-
-  const d = { reins: reins, carrera: carrera };
+  const d = { reins: reins, carrera: carrera, tramite: tramite };
   const plantillas = pf_plantillasDe_(d);
   const formatos = plantillas.length
     ? plantillas.map(r => ({
@@ -422,11 +417,19 @@ function doGet(e) {
 
       const alumno = buscarAlumnoPorClave_(clave);
       const salud = alumno.encontrado ? buscarSaludPorCurp_(alumno.CURP) : null;
+      // Matrícula oficial vigente (MATRICULA_REFERENCIA): solo identificación, semestre, turno y carrera.
+      const ref = typeof estaEnMatricula_ === 'function' ? estaEnMatricula_(clave) : null;
+      const matricula = ref ? {
+        MATRICULA: String(ref.MATRICULA || ''), APELLIDO_PATERNO: String(ref.APELLIDO_PATERNO || ''),
+        APELLIDO_MATERNO: String(ref.APELLIDO_MATERNO || ''), NOMBRE_S: String(ref.NOMBRE_S || ''),
+        SEMESTRE: String(ref.SEMESTRE || ''), TURNO: String(ref.TURNO || ''), CARRERA: String(ref.CARRERA || '')
+      } : null;
       return responderJSON({
         ok: true,
         data: {
           ...alumno,
-          salud: salud
+          salud: salud,
+          matricula: matricula
         }
       });
     }
@@ -437,7 +440,7 @@ function doGet(e) {
         tramite: p.tramite,
         carrera: carrera,
         tipoProcedencia: p.tipoProcedencia,
-        curpEnBD: p.curpEnBD === 'true'
+        otraEscuela: p.otraEscuela === 'true'
       });
       const resp = { ok: true, documentos: docs, config: periodosVigentes_() };
       if (!carrera) {
@@ -445,6 +448,14 @@ function doGet(e) {
         resp.mensaje = 'Elige tu especialidad para ver la lista completa de documentos.';
       }
       return responderJSON(resp);
+    }
+
+    // Catálogo INEGI (CatalogoInegi.gs): sin datos personales.
+    if (action === 'municipios') {
+      return responderJSON({ ok: true, municipios: municipiosDe_(p.estado) });
+    }
+    if (action === 'localidades') {
+      return responderJSON({ ok: true, localidades: localidadesDe_(p.estado, p.municipio) });
     }
 
     if (action === 'disponibilidad') {
@@ -481,7 +492,11 @@ function doPost(e) {
 
   // El comprobante tarda unos segundos (Doc → PDF → correo): se genera ya sin el candado.
   try {
-    const comp = generarComprobante(r.comprobante.curp);
+    const comp = generarComprobante(r.comprobante.curp, {
+      tramite: r.comprobante.tramite,
+      otraEscuela: r.comprobante.otraEscuela,
+      tipoProcedencia: r.comprobante.tipoProcedencia
+    });
     if (comp.ok) {
       r.comprobante.pdfBase64 = comp.pdfBase64;
       r.comprobante.nombreArchivo = comp.nombreArchivo;
@@ -506,16 +521,35 @@ function guardarRegistroConCandado_(e) {
     return { ok: false, mensaje: 'La CURP debe tener exactamente 18 caracteres.' };
   }
 
-  const carrera = carreraValida_(payload.carreraAsignada || payload.opcionCarrera1);
+  const alumnoExistente = buscarAlumnoPorClave_(curp);
+  const tramite = String(payload.tramite || 'NUEVO_INGRESO').toUpperCase();
+  if (TRAMITES_VALIDOS.indexOf(tramite) < 0) {
+    return { ok: false, mensaje: 'Trámite no válido. Recarga la página e intenta de nuevo.' };
+  }
+  const nuevo = tramite === 'NUEVO_INGRESO';
+  const enMatricula = typeof estaEnMatricula_ === 'function' ? estaEnMatricula_(curp) : null;
+
+  // Especialidad. En reinscripción y reingreso, la de la matrícula oficial prevalece sobre la elegida.
+  // En nuevo ingreso se guardan las 3 opciones y CARRERA_ASIGNADA queda vacía hasta que Control Escolar asigne.
+  const deMatricula = !nuevo && enMatricula ? carreraValida_(enMatricula.CARRERA) : '';
+  const carrera = deMatricula || carreraValida_(payload.carreraAsignada || payload.opcionCarrera1);
   if (!carrera) {
     return { ok: false, faltaEspecialidad: true, mensaje: 'Elige una especialidad de la lista. Es obligatoria para continuar.' };
   }
+  const opcion2 = nuevo ? carreraValida_(payload.opcionCarrera2) : '';
+  const opcion3 = nuevo ? carreraValida_(payload.opcionCarrera3) : '';
 
-  const alumnoExistente = buscarAlumnoPorClave_(curp);
-  const tramite = String(payload.tramite || 'NUEVO_INGRESO').toUpperCase();
+  // Solo un reingreso puede venir de otra escuela: no está en esta base ni en la matrícula y dijo que no estudió aquí.
+  const otraEscuela = tramite === 'REINGRESO' && !alumnoExistente.encontrado && !enMatricula && payload.estudioAqui !== true;
+
+  // CONALEP es un subsistema separado: sus alumnos entran por nuevo ingreso (misma regla en app.js).
+  const procedencia = String(payload.tipoProcedencia || '') + ' ' + String(payload.escuelaProcedencia || '');
+  if (otraEscuela && /CONALEP/i.test(procedencia)) {
+    return { ok: false, mensaje: 'Los alumnos de CONALEP deben tramitar Nuevo ingreso.' };
+  }
 
   // Un registro existente no se sobrescribe desde el formulario público (regla 3 de privacidad).
-  if (yaTieneTramite_(alumnoExistente, tramite)) {
+  if (yaTieneTramite_(alumnoExistente, tramite, curp)) {
     const ficha = String(alumnoExistente.NO_FICHA || '').trim();
     return {
       ok: false,
@@ -543,7 +577,11 @@ function guardarRegistroConCandado_(e) {
   const resultadoAlumno = guardarOActualizarAlumno_({
     ...payload,
     curp: curp,
-    carreraAsignada: carrera,
+    carreraAsignada: nuevo ? '' : carrera,
+    opcionCarrera1: carrera,
+    opcionCarrera2: opcion2,
+    opcionCarrera3: opcion3,
+    matricula: String(payload.matricula || (enMatricula && enMatricula.MATRICULA) || ''),
     alertaConcordanciaCurp: validacion.estado
   });
 
@@ -551,6 +589,22 @@ function guardarRegistroConCandado_(e) {
     ...payload,
     curp: curp
   });
+
+  // Matrícula del periodo: una fila por trámite en INSCRIPCIONES_PERIODO (PREINSCRITO hasta que ventanilla confirme).
+  try {
+    registrarInscripcionPeriodo_({
+      ...payload,
+      curp: curp,
+      tramite: tramite,
+      carrera: carrera,
+      noFicha: resultadoAlumno.noFicha,
+      nombreOficial: [payload.apellidoPaterno, payload.apellidoMaterno, payload.nombres]
+        .map(x => String(x || '').trim()).filter(Boolean).join(' ').toUpperCase()
+    });
+  } catch (err) {
+    // El expediente ya quedó guardado; se registra el error para revisarlo en Ejecuciones.
+    console.error('INSCRIPCIONES_PERIODO: ' + err);
+  }
 
   let cita = null;
   let avisoCita = '';
@@ -564,7 +618,7 @@ function guardarRegistroConCandado_(e) {
     tramite: tramite,
     carrera: carrera,
     tipoProcedencia: payload.tipoProcedencia || '',
-    curpEnBD: alumnoExistente.encontrado
+    otraEscuela: otraEscuela
   });
 
   const noFicha = resultadoAlumno.noFicha;
@@ -581,6 +635,8 @@ function guardarRegistroConCandado_(e) {
     comprobante: {
       folio: noFicha,
       curp: curp,
+      otraEscuela: otraEscuela,
+      tipoProcedencia: payload.tipoProcedencia || '',
       nombreOficial: [payload.apellidoPaterno, payload.apellidoMaterno, payload.nombres].filter(Boolean).join(' ').toUpperCase(),
       tramite: tramite,
       semestres: Array.isArray(payload.semestresDestino) ? payload.semestresDestino.join(', ') : (payload.semestreDestino || ''),
@@ -699,6 +755,24 @@ function guardarOActualizarAlumno_(data) {
   const promedio = Number(data.promedioSecundaria);
   const siNo = v => v === true ? 'SÍ' : (v === false ? 'NO' : '');
 
+  // Datos para SISEEMS. Las claves INEGI se validan contra el catálogo; si no están, se guarda el nombre escrito.
+  const digitos = (v, n) => { const t = String(v || '').replace(/\D/g, ''); return t.length === n ? t : ''; };
+  const estadoNac = dc.claveEstado || '';
+  const munNac = digitos(data.claveMunicipioNac, 3);
+  const nombreMunNac = (estadoNac && munNac && nombreMunicipio_(estadoNac, munNac)) || '';
+  const estadoVive = digitos(data.claveEstadoVive, 2);
+  const munVive = digitos(data.claveMunicipioVive, 3);
+  const nombreMunVive = (estadoVive && munVive && nombreMunicipio_(estadoVive, munVive)) || '';
+  const locVive = digitos(data.claveLocalidadVive, 4);
+  const nombreLocVive = (nombreMunVive && locVive && nombreLocalidad_(estadoVive, munVive, locVive)) || '';
+  const cp = digitos(data.cp, 5);
+  const municipioTexto = nombreMunVive || String(data.municipioVive || '').trim().toUpperCase();
+  const estadoTexto = INEGI_ESTADOS[estadoVive] || '';
+  const cpMunicipioEstado = [cp, municipioTexto, estadoTexto].filter(Boolean).join(', ') || String(data.cpMunicipioEstado || '').trim().toUpperCase();
+  const txt = v => v ? "'" + v : ''; // con apóstrofo: Sheets guarda texto y conserva los ceros (028, 0001)
+  const ESTADOS_CIVILES = ['SOLTERO', 'CASADO', 'UNION_LIBRE', 'OTRO'];
+  const estadoCivil = ESTADOS_CIVILES.indexOf(String(data.estadoCivil || '').toUpperCase()) >= 0 ? String(data.estadoCivil).toUpperCase() : '';
+
   const mapa = {
     'ID_ALUMNO': idAlumno,
     'NO_FICHA': "'" + noFicha, // con apóstrofo para que Sheets lo guarde como texto y conserve los ceros
@@ -715,7 +789,7 @@ function guardarOActualizarAlumno_(data) {
     'NOMBRE_ELEGIDO': String(data.nombreElegido || '').trim().toUpperCase(),
     'SEMESTRE_ACTUAL': semestresStr || String(data.semestreActual || '1°'),
     'TURNO': String(data.turno || '').trim().toUpperCase(),
-    'CARRERA_ASIGNADA': String(data.carreraAsignada || data.opcionCarrera1 || '').trim().toUpperCase(),
+    'CARRERA_ASIGNADA': String(data.carreraAsignada || '').trim().toUpperCase(), // nuevo ingreso: la asigna Control Escolar
     'OPCION_CARRERA_1': String(data.opcionCarrera1 || '').trim().toUpperCase(),
     'OPCION_CARRERA_2': String(data.opcionCarrera2 || '').trim().toUpperCase(),
     'OPCION_CARRERA_3': String(data.opcionCarrera3 || '').trim().toUpperCase(),
@@ -727,15 +801,28 @@ function guardarOActualizarAlumno_(data) {
     'SEXO_CURP': dc.sexo || '',
     'ENTIDAD_NACIMIENTO': dc.entidad || '',
     'ID_SECUNDARIA': String(sec.ID_SECUNDARIA || '').trim(),
+    'CCT_SECUNDARIA': String(sec.CCT || '').trim().toUpperCase(), // primera columna del layout de SISEEMS
     'TIPO_SECUNDARIA': String(sec.TIPO_SECUNDARIA || '').trim().toUpperCase(),
     'SOSTENIMIENTO_SECUNDARIA': String(sec.SOSTENIMIENTO || '').trim().toUpperCase(),
     'PROMEDIO_SECUNDARIA': promedio >= 6 && promedio <= 10 ? Math.round(promedio * 100) / 100 : '',
     'CALLE_NUMERO_ALUMNO': String(data.calleNumero || '').trim().toUpperCase(),
     'COLONIA_FRACC_ALUMNO': String(data.coloniaFracc || '').trim().toUpperCase(),
-    'CP_MUNICIPIO_ESTADO_ALUMNO': String(data.cpMunicipioEstado || '').trim().toUpperCase(),
+    'CP_MUNICIPIO_ESTADO_ALUMNO': cpMunicipioEstado,
+    'ESTADO_CIVIL': estadoCivil,
+    'CLAVE_ESTADO_NAC': txt(estadoNac),
+    'CLAVE_MUNICIPIO_NAC': txt(nombreMunNac ? munNac : ''),
+    'MUNICIPIO_NACIMIENTO': nombreMunNac || String(data.municipioNacimiento || '').trim().toUpperCase(),
+    'CLAVE_ESTADO_VIVE': txt(estadoTexto ? estadoVive : ''),
+    'CLAVE_MUNICIPIO_VIVE': txt(nombreMunVive ? munVive : ''),
+    'MUNICIPIO_VIVE': municipioTexto,
+    'CLAVE_LOCALIDAD_VIVE': txt(nombreLocVive ? locVive : ''),
+    'LOCALIDAD_VIVE': nombreLocVive || String(data.localidadVive || '').trim().toUpperCase(),
+    'CP_ALUMNO': txt(cp),
+    'TEL_CASA_10D': txt(digitos(data.telCasa, 10)),
+    'NSS': txt(digitos(data.nss, 11)),
     'MISMA_DIRECCION_TUTOR': siNo(data.mismaDireccionTutor),
     'DIRECCION_TUTOR_1': data.mismaDireccionTutor === true
-      ? [data.calleNumero, data.coloniaFracc, data.cpMunicipioEstado].filter(Boolean).join(', ').toUpperCase()
+      ? [data.calleNumero, data.coloniaFracc, cpMunicipioEstado].filter(Boolean).join(', ').toUpperCase()
       : String(data.direccionTutor || '').trim().toUpperCase(),
     'CORREO_ALUMNO': String(data.correoAlumno || '').trim().toLowerCase(),
     'TEL_ALUMNO_10D': String(data.telAlumno || '').trim(),
