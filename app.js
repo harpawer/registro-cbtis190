@@ -138,8 +138,15 @@ const TRAMITES = [
 const PROCEDENCIAS = [
   { valor: 'DGETI', texto: 'CBTis / CETis (DGETI)' },
   { valor: 'ESTATAL', texto: 'Escuela estatal' },
-  { valor: 'OTRO_SUBSISTEMA', texto: 'Otro (CONALEP, COBAEV…)' }
+  { valor: 'OTRO_SUBSISTEMA', texto: 'Otro subsistema (CETMAR, CBTA…)' },
+  { valor: 'CONALEP', texto: 'CONALEP' }
 ];
+// CONALEP es un subsistema separado: sus alumnos entran por nuevo ingreso (lo valida también Codigo.gs).
+const TEXTO_CONALEP = 'Los alumnos de CONALEP deben tramitar Nuevo ingreso.';
+function vieneDeConalep() {
+  if (!esReins() || curpExisteEnBD) return false;
+  return E.tipoProcedencia === 'CONALEP' || /CONALEP/.test(valorEscuela('bachilleratoSel', 'escuelaProcedencia'));
+}
 const PARENTESCOS = [
   { valor: 'MADRE', texto: 'Madre' },
   { valor: 'PADRE', texto: 'Padre' },
@@ -252,7 +259,11 @@ function irAPaso(indice) {
 
   actualizarAvance();
 
-  if (paso.id === 'escuela') prepararPasoEscuela();
+  if (paso.id === 'escuela') {
+    // Si ya se agotaron los reintentos, al volver a este paso se intenta otra vez.
+    if (!catalogos.cargado && !cargandoCatalogos) { intentosCatalogos = 0; cargarCatalogos(); }
+    prepararPasoEscuela();
+  }
   if (paso.id === 'nombre') actualizarValidacionCURP();
   if (paso.id === 'revisar') dibujarResumen();
 
@@ -272,16 +283,30 @@ function mostrarError(texto) {
   const el = $('pasoError');
   el.textContent = texto;
   mostrar(el, true);
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
+
+const TEXTO_FALLA = 'Ocurrió un error. Intenta de nuevo; si se repite, recarga la página.';
 function ocultarError() { mostrar($('pasoError'), false); }
 
 $('formExpediente').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const paso = pasosVisibles()[pasoActual];
-  const error = await paso.validar();
-  if (error) { mostrarError(error); return; }
-  if (paso.id === 'revisar') { enviar(); return; }
-  irAPaso(pasoActual + 1);
+  try {
+    const paso = pasosVisibles()[pasoActual];
+    const error = await paso.validar();
+    if (error) { mostrarError(error); return; }
+    if (paso.id === 'revisar') { await enviar(); return; }
+    irAPaso(pasoActual + 1);
+  } catch (err) {
+    console.error(err);
+    mostrarError(TEXTO_FALLA); // la página nunca se queda quieta sin decir nada
+  }
+});
+
+// Cualquier otra falla inesperada mientras se llena el formulario también se avisa.
+window.addEventListener('unhandledrejection', (e) => {
+  console.error(e.reason);
+  if (!$('formExpediente').classList.contains('hidden')) mostrarError(TEXTO_FALLA);
 });
 
 $('btnAtras').addEventListener('click', () => irAPaso(pasoActual - 1));
@@ -522,7 +547,11 @@ function prepararPasoEscuela() {
     mostrar($('carrerasError'), false);
   } else {
     document.querySelector('[data-grupo="carrera"]').replaceChildren();
-    $('carrerasError').textContent = 'No se pudieron cargar las especialidades. Revisa tu conexión y recarga la página.';
+    const fallo = intentosCatalogos >= MAX_INTENTOS_CATALOGOS && !cargandoCatalogos;
+    $('carrerasError').className = fallo ? 'nota err' : 'nota';
+    $('carrerasError').textContent = fallo
+      ? 'No se pudieron cargar las especialidades. Revisa tu conexión y recarga la página.'
+      : 'Cargando especialidades…';
     mostrar($('carrerasError'), true);
   }
 
@@ -559,6 +588,7 @@ function prepararPasoEscuela() {
 
   const pideProcedencia = esReins() && !curpExisteEnBD;
   mostrar($('bloqueProcedencia'), pideProcedencia);
+  mostrar($('avisoConalep'), pideProcedencia && vieneDeConalep());
   if (pideProcedencia) {
     dibujarOpciones('tipoProcedencia', PROCEDENCIAS, { alCambiar: prepararBachilleratos });
     prepararBachilleratos();
@@ -568,7 +598,6 @@ function prepararPasoEscuela() {
   dibujarOpciones('tieneBeca', [{ valor: 'NO', texto: 'No' }, { valor: 'SI', texto: 'Sí' }], { alCambiar: prepararBeca });
   prepararBeca();
 
-  if (!catalogos.cargado) cargarCatalogos(); // reintenta si la primera carga falló
 }
 
 function prepararBeca() {
@@ -624,8 +653,32 @@ function valorEscuela(selId, inputId) {
   });
 });
 
+function avisarConalep() { mostrar($('avisoConalep'), vieneDeConalep()); }
+$('escuelaProcedencia').addEventListener('input', avisarConalep);
+$('bachilleratoSel').addEventListener('change', avisarConalep);
+
+$('btnCambiarNuevoIngreso').addEventListener('click', () => {
+  E.tramite = 'NUEVO_INGRESO';
+  E.tipoProcedencia = '';
+  E.semestres = [];
+  $('escuelaProcedencia').value = '';
+  $('bachilleratoSel').value = '';
+  marcarOpciones('tramite');
+  mostrar($('avisoConalep'), false);
+  // Con el nuevo trámite se revisa otra vez la CURP (por ejemplo, si ya tiene ficha).
+  const pasoCurp = pasosVisibles().findIndex(p => p.id === 'curp');
+  const pasoEscuela = pasosVisibles().findIndex(p => p.id === 'escuela');
+  irAPaso(verificarControlEscolar() ? pasoEscuela : pasoCurp);
+});
+
 function prepararBachilleratos() {
+  avisarConalep();
   const sel = $('bachilleratoSel');
+  if (E.tipoProcedencia === 'CONALEP') { // no hay lista: se le pide cambiar a nuevo ingreso
+    mostrar(sel, false);
+    mostrar($('escuelaProcedencia'), false);
+    return;
+  }
   if (!E.tipoProcedencia) { // primero se elige el subsistema
     mostrar(sel, false);
     mostrar($('escuelaProcedencia'), false);
@@ -647,6 +700,7 @@ function validarPasoEscuela() {
   }
   if (esReins() && !curpExisteEnBD) {
     if (!E.tipoProcedencia) return 'Elige de qué tipo de escuela vienes.';
+    if (vieneDeConalep()) return TEXTO_CONALEP;
     if ($('bachilleratoSel').value === '' && !$('bachilleratoSel').classList.contains('hidden')) return 'Elige tu escuela de procedencia.';
     if (!valorEscuela('bachilleratoSel', 'escuelaProcedencia')) return 'Escribe el nombre de tu escuela de procedencia.';
   }
@@ -890,29 +944,77 @@ function construirPayload() {
   return payload;
 }
 
+const ESPERA_MAXIMA_MS = 120000; // el comprobante en PDF tarda entre 20 y 60 segundos
+
 async function enviar() {
   const btn = $('btnSiguiente');
+  const aviso = $('enviandoAviso');
   btn.disabled = true;
   btn.textContent = 'Enviando…';
+  mostrar($('btnAtras'), false);
   ocultarError();
+  aviso.textContent = 'Guardando tu registro y preparando tu comprobante. Puede tardar hasta un minuto. No cierres esta página.';
+  mostrar(aviso, true);
+  aviso.scrollIntoView({ block: 'center', behavior: 'smooth' });
 
+  const control = new AbortController();
+  const limite = setTimeout(() => control.abort(), ESPERA_MAXIMA_MS);
   try {
-    const resp = await fetch(APPS_SCRIPT_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // evita la verificación previa de CORS
-      body: JSON.stringify(construirPayload())
-    });
-    const res = await resp.json();
+    let res;
+    try {
+      const resp = await fetch(APPS_SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // evita la verificación previa de CORS
+        body: JSON.stringify(construirPayload()),
+        signal: control.signal
+      });
+      res = await resp.json();
+    } catch (err) {
+      // Sin respuesta: puede que el registro sí se haya guardado. Se revisa antes de pedir que reenvíe.
+      const ficha = await fichaGuardada();
+      if (ficha !== null) {
+        await mostrarFinal({ ok: true, noFicha: ficha, comprobante: { error: 'sin respuesta' } });
+        return;
+      }
+      mostrarError(control.signal.aborted
+        ? 'El servidor tardó demasiado en responder. Intenta de nuevo en unos minutos.'
+        : 'Sin conexión. Revisa tu internet e intenta de nuevo.');
+      return;
+    }
     if (res.ok) {
       await mostrarFinal(res);
     } else {
       mostrarError(res.mensaje || 'No se pudo guardar. Intenta de nuevo.');
     }
   } catch (err) {
-    mostrarError('Sin conexión. Intenta de nuevo.');
+    console.error(err);
+    mostrarError(TEXTO_FALLA);
   } finally {
+    clearTimeout(limite);
+    mostrar(aviso, false);
     btn.disabled = false;
     btn.textContent = 'Enviar';
+    mostrar($('btnAtras'), !$('formExpediente').classList.contains('hidden'));
+  }
+}
+
+/**
+ * Después de un envío sin respuesta: ¿quedó guardado? Regresa el número de ficha ('' si no tiene)
+ * o null si no hay registro de este trámite. Solo se usa NO_FICHA y el periodo de la respuesta.
+ */
+async function fichaGuardada() {
+  try {
+    const resp = await fetch(`${APPS_SCRIPT_URL}?action=buscar&clave=${encodeURIComponent(elCurp.value)}`);
+    const json = await resp.json();
+    const d = json.ok && json.data;
+    if (!d || !d.encontrado) return null;
+    const periodo = String(d.PERIODO_ULTIMA_INSCRIPCION || '').trim();
+    const guardado = E.tramite === 'NUEVO_INGRESO'
+      ? !curpExisteEnBD // antes de enviar no existía y ahora sí
+      : Boolean(catalogos.periodoReinscripcion) && periodo === catalogos.periodoReinscripcion;
+    return guardado ? String(d.NO_FICHA || '').trim() : null;
+  } catch (err) {
+    return null;
   }
 }
 
@@ -923,7 +1025,8 @@ async function mostrarFinal(res) {
   const mensajes = [];
   if (comp.enviadoA) mensajes.push(`También lo enviamos a ${comp.enviadoA}.`);
   if (res.avisoCita) mensajes.push(`No se pudo apartar la cita: ${res.avisoCita}`);
-  if (comp.error) mensajes.push('El comprobante en PDF no está listo; puedes imprimir esta página.');
+  if (comp.error === 'sin respuesta') mensajes.push('Tu registro sí quedó guardado, pero no pudimos descargar el comprobante en PDF. Imprime esta página o pídelo en ventanilla.');
+  else if (comp.error) mensajes.push('El comprobante en PDF no está listo; puedes imprimir esta página.');
   $('mensajeFinal').textContent = mensajes.join(' ');
   mostrar($('mensajeFinal'), mensajes.length > 0);
 
@@ -935,14 +1038,20 @@ async function mostrarFinal(res) {
   mostrar($('citaFinal'), Boolean(cita));
 
   const btnPdf = $('btnPdf');
+  let pdfListo = false;
   if (comp.pdfBase64) {
-    const bytes = Uint8Array.from(atob(comp.pdfBase64), c => c.charCodeAt(0));
-    btnPdf.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-    btnPdf.download = comp.nombreArchivo || `Comprobante_${$('noFicha').textContent}.pdf`;
-    mostrar(btnPdf, true);
-  } else {
-    mostrar(btnPdf, false);
+    try {
+      const bytes = Uint8Array.from(atob(comp.pdfBase64), c => c.charCodeAt(0));
+      btnPdf.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      btnPdf.download = comp.nombreArchivo || `Comprobante_${$('noFicha').textContent}.pdf`;
+      pdfListo = true;
+    } catch (err) {
+      console.error(err);
+      $('mensajeFinal').textContent = 'El comprobante en PDF no se pudo abrir; puedes imprimir esta página.';
+      mostrar($('mensajeFinal'), true);
+    }
   }
+  mostrar(btnPdf, pdfListo);
 
   let docs = Array.isArray(res.documentos) ? res.documentos : [];
   if (!docs.length) docs = await pedirDocumentos();
@@ -1028,9 +1137,20 @@ function nombreSecundaria(s) {
 // La fila "OTRA" de CAT_SECUNDARIAS no se lista: la página ya agrega su propia opción "Otra".
 const noEsOtra = (s) => String(s.CCT || '').trim().toUpperCase() !== 'OTRA' && !/^OTRA\b/i.test(nombreSecundaria(s));
 
+// Si la carga de catálogos falla (por ejemplo, el servidor tarda en despertar), se reintenta sola.
+const MAX_INTENTOS_CATALOGOS = 4;
+let intentosCatalogos = 0;
 let cargandoCatalogos = null;
 function cargarCatalogos() {
-  if (!cargandoCatalogos) cargandoCatalogos = cargarCatalogos_().finally(() => { cargandoCatalogos = null; });
+  if (!cargandoCatalogos) {
+    intentosCatalogos++;
+    cargandoCatalogos = cargarCatalogos_().finally(() => {
+      cargandoCatalogos = null;
+      if (catalogos.cargado) return;
+      if (intentosCatalogos < MAX_INTENTOS_CATALOGOS) setTimeout(cargarCatalogos, 2000 * intentosCatalogos);
+      else if (pasosVisibles()[pasoActual].id === 'escuela') prepararPasoEscuela(); // muestra el aviso de falla
+    });
+  }
   return cargandoCatalogos;
 }
 

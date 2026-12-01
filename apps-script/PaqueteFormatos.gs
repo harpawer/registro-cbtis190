@@ -32,13 +32,15 @@ var PF = {
 /* ---------- datos del alumno para llenar los formatos ---------- */
 function pf_datos_(a, tipo) {
   var G = cyc_general_(), P = periodosVigentes_();
-  var reins = tipo === 'reinscripcion';
+  var tramite = cyc_tramite_(tipo) || 'NUEVO_INGRESO'; // acepta 'nuevo', 'reinscripcion' o la clave del trámite
+  var reins = tramite !== 'NUEVO_INGRESO';
   var periodo = reins ? P.reinscripcion.periodo : P.nuevoIngreso.periodo;
   var pp = partirPeriodo_(periodo);
   var semActual = parseInt(String(a.SEMESTRE_ACTUAL || '').replace(/[^0-9]/g, ''), 10) || 0;
   var cicloIng = String(a.CICLO_INGRESO || '') || (reins ? '' : P.nuevoIngreso.ciclo);
   var y0 = parseInt(cicloIng, 10) || parseInt(pp.ciclo, 10) || new Date().getFullYear();
   return {
+    tramite: tramite,
     reins: reins,
     periodo: periodo,
     ciclo: pp.ciclo,
@@ -273,10 +275,10 @@ var PF_CARPETA = 'PLANTILLAS DE FORMATOS DE INSCRIPCIÓN';
 var PF_PLANTILLAS = [
   { k: 'SOL_NI', nombre: '01 Solicitud de inscripción (nuevo ingreso)', tramite: 'NUEVO INGRESO', carreras: '', build: function (D, d) { d.reins = false; pf_solicitud_(D, d, []); } },
   { k: 'SOL_RE', nombre: '02 Solicitud de reinscripción', tramite: 'REINSCRIPCIÓN', carreras: '', build: function (D, d) { d.reins = true; pf_solicitud_(D, d, []); } },
-  { k: 'CONV', nombre: '03 Carta de aceptación de las Normas y Acuerdos de Convivencia', tramite: 'AMBOS', carreras: '', build: pf_convivencia_ },
-  { k: 'UTIL', nombre: '04 Consentimiento de revisión de útiles escolares', tramite: 'AMBOS', carreras: '', build: pf_utiles_ },
-  { k: 'ENF', nombre: '05 Acuerdo general de la especialidad de Enfermería', tramite: 'AMBOS', carreras: 'ENFERMERÍA GENERAL', build: pf_enfermeria_ },
-  { k: 'AUT', nombre: '06 Autorizaciones del padre, madre o tutor (imagen, PAP, celular y canchas)', tramite: 'AMBOS', carreras: '', build: pf_voluntarias_ }
+  { k: 'CONV', nombre: '03 Carta de aceptación de las Normas y Acuerdos de Convivencia', tramite: 'TODOS', carreras: '', build: pf_convivencia_ },
+  { k: 'UTIL', nombre: '04 Consentimiento de revisión de útiles escolares', tramite: 'NUEVO INGRESO, REINSCRIPCIÓN', carreras: '', build: pf_utiles_ },
+  { k: 'ENF', nombre: '05 Acuerdo general de la especialidad de Enfermería', tramite: 'NUEVO INGRESO, REINSCRIPCIÓN', carreras: 'ENFERMERÍA GENERAL', build: pf_enfermeria_ },
+  { k: 'AUT', nombre: '06 Autorizaciones del padre, madre o tutor (imagen, PAP, celular y canchas)', tramite: 'TODOS', carreras: '', build: pf_voluntarias_ }
 ];
 var PF_CAMPOS = [
   ['NOMBRE', 'Nombre completo del alumno (como en la CURP)'], ['CURP', 'CURP'], ['FICHA', 'Número de ficha'], ['NUMERO_CONTROL', 'Número de control'],
@@ -390,16 +392,17 @@ function pf_rellenar_(b, d, docs) {
 
 /* ---------- arma el paquete dentro de un documento existente (después del comprobante) o en uno nuevo ---------- */
 function pf_plantillasDe_(d) {
-  var tram = d.reins ? 'REINSCRIP' : 'NUEVO', k = cyc_norm_(d.carrera);
+  var tramite = cyc_tramite_(d.tramite) || (d.reins ? 'REINSCRIPCION' : 'NUEVO_INGRESO'), k = cyc_norm_(d.carrera);
   return cyc_tabla_('CONFIG_FORMATOS').filas.filter(function (r) {
     if (!r.ID_DOC || /^no$/i.test(String(r.ACTIVO).trim())) return false;
-    var t = cyc_norm_(r.TRAMITE); if (t && t !== 'AMBOS' && t.indexOf(tram) !== 0) return false;
+    if (!cyc_aplicaTramite_(r.TRAMITE, tramite)) return false; // TRAMITE: lista separada por comas, o TODOS
     var L = String(r.CARRERAS || '').split(/[,;|]/).map(cyc_norm_).filter(String);
     return !L.length || L.indexOf(k) >= 0;
   }).sort(function (x, y) { return (+x.ORDEN || 0) - (+y.ORDEN || 0); });
 }
-function pf_agregarFormatos_(b, a, tipo) {
-  var d = pf_datos_(a, tipo), docs = cyc_documentosDe_(d.carrera), P = pf_plantillasDe_(d);
+function pf_agregarFormatos_(b, a, tipo, info) {
+  var d = pf_datos_(a, tipo), docs = cyc_documentosDe_(d.carrera, info || { tramite: d.tramite }), P = pf_plantillasDe_(d);
+  var reingreso = d.tramite === 'REINGRESO';
   if (P.length) {
     P.forEach(function (r) { pf_limpiarFinal_(b); b.appendPageBreak(); pf_copiar_(DocumentApp.openById(String(r.ID_DOC)).getBody(), b); });
     pf_rellenar_(b, d, docs);
@@ -408,22 +411,27 @@ function pf_agregarFormatos_(b, a, tipo) {
     var D = pf_doc_(b);
     var salto = D.salto;
     D.salto = function () { pf_limpiarFinal_(b); salto(); };
-    D.salto(); pf_solicitud_(D, d, docs);
+    if (!reingreso) { D.salto(); pf_solicitud_(D, d, docs); }
     D.salto(); pf_convivencia_(D, d);
-    D.salto(); pf_utiles_(D, d);
-    if (pf_esEnfermeria_(d.carrera)) { D.salto(); pf_enfermeria_(D, d); }
+    if (!reingreso) { D.salto(); pf_utiles_(D, d); }
+    if (!reingreso && pf_esEnfermeria_(d.carrera)) { D.salto(); pf_enfermeria_(D, d); }
     D.salto(); pf_voluntarias_(D, d);
   }
   return pf_listaFormatos_(d);
 }
 function pf_listaFormatos_(d) {
   var P = pf_plantillasDe_(d);
-  if (P.length) return P.filter(function (r) { return !/^SOL_/.test(String(r.CLAVE)); }).map(function (r) { return String(r.FORMATO).replace(/^\d+\s*/, ''); })
-    .reduce(function (acc, t) { return acc.concat([t]); }, [(d.reins ? 'Solicitud de reinscripción' : 'Solicitud de inscripción') + ' (ya llena: revísala y fírmala)']);
-  var L = [(d.reins ? 'Solicitud de reinscripción' : 'Solicitud de inscripción') + ' (ya llena: revísala y fírmala)',
-    'Carta de aceptación de las Normas y Acuerdos de Convivencia Escolar',
-    'Consentimiento de revisión de útiles escolares (el tutor marca si autoriza o no)'];
-  if (pf_esEnfermeria_(d.carrera)) L.push('Acuerdo general de la especialidad de Enfermería');
+  var solicitud = (d.reins ? 'Solicitud de reinscripción' : 'Solicitud de inscripción') + ' (ya llena: revísala y fírmala)';
+  if (P.length) {
+    var resto = P.filter(function (r) { return !/^SOL_/.test(String(r.CLAVE)); }).map(function (r) { return String(r.FORMATO).replace(/^\d+\s*/, ''); });
+    var conSolicitud = P.some(function (r) { return /^SOL_/.test(String(r.CLAVE)); }); // reingreso no lleva solicitud
+    return conSolicitud ? [solicitud].concat(resto) : resto;
+  }
+  var reingreso = d.tramite === 'REINGRESO';
+  var L = reingreso ? [] : [solicitud];
+  L.push('Carta de aceptación de las Normas y Acuerdos de Convivencia Escolar');
+  if (!reingreso) L.push('Consentimiento de revisión de útiles escolares (el tutor marca si autoriza o no)');
+  if (!reingreso && pf_esEnfermeria_(d.carrera)) L.push('Acuerdo general de la especialidad de Enfermería');
   L.push('Autorizaciones del padre, madre o tutor: imagen, Primeros Auxilios Psicológicos, celular y canchas (el tutor marca si autoriza o no)');
   return L;
 }

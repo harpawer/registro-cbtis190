@@ -81,6 +81,10 @@
           <div class="opciones opciones-chicas" data-grupo="tipoProcedencia"></div>
           <select id="bachilleratoSel" class="espacio-arriba hidden" aria-label="Escuela de procedencia"></select>
           <input type="text" id="escuelaProcedencia" class="mayus espacio-arriba hidden" autocomplete="off" placeholder="Nombre de la escuela" />
+          <div id="avisoConalep" class="status-box err hidden">
+            <p>CONALEP es un subsistema distinto, así que no se puede hacer reinscripción ni reingreso. Debes tramitar Nuevo ingreso.</p>
+            <button type="button" id="btnCambiarNuevoIngreso" class="btn btn-warning">Cambiar a Nuevo ingreso</button>
+          </div>
         </div>
 
         <div class="bloque">
@@ -174,6 +178,7 @@
       </section>
 
       <p id="pasoError" class="status-box err hidden" role="alert"></p>
+      <p id="enviandoAviso" class="status-box info hidden" role="status"></p>
 
       <div class="nav-pasos">
         <button type="button" id="btnAtras" class="btn btn-secundario hidden">Atrás</button>

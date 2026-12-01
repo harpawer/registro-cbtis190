@@ -12,6 +12,9 @@ const HOJAS_SISTEMA = {
   INSCRIPCIONES: 'INSCRIPCIONES_PERIODO'
 };
 
+// Lista cerrada de trámites; el servidor rechaza cualquier otro.
+const TRAMITES_VALIDOS = ['NUEVO_INGRESO', 'REINSCRIPCION', 'REINGRESO'];
+
 function leerConfigGeneral_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const hoja = ss.getSheetByName(HOJAS_SISTEMA.CONFIG_GENERAL);
@@ -317,23 +320,25 @@ function evaluarRegularidadReingreso_(registroAlumno, payload) {
 /**
  * Lista de documentos y formatos para la página pública (action=documentos y doPost).
  * Usa los mismos filtros que el comprobante y el paquete de formatos:
- *   documentos → cyc_documentosDe_ (CONFIG_DOCUMENTOS, columna CARRERAS con lista exacta)
+ *   documentos → cyc_documentosDe_ (CONFIG_DOCUMENTOS, columnas CARRERAS y TRAMITES)
  *   formatos   → pf_plantillasDe_  (CONFIG_FORMATOS, por trámite y CARRERAS)
  * Así el Acuerdo de Enfermería solo aparece en Enfermería General.
  */
 function construirListaDocumentos_(params) {
-  const tramite = String(params.tramite || '').toUpperCase();
+  const tramite = cyc_tramite_(params.tramite) || 'NUEVO_INGRESO';
   const carrera = String(params.carrera || '').trim().toUpperCase();
-  const tipoProcedencia = String(params.tipoProcedencia || '').toUpperCase();
-  const curpEnBD = Boolean(params.curpEnBD);
-  const reins = tramite === 'REINSCRIPCION' || tramite === 'REINGRESO';
+  const reins = tramite !== 'NUEVO_INGRESO';
+  const info = {
+    tramite: tramite,
+    otraEscuela: reins && !params.curpEnBD, // reinscripción o reingreso de un alumno que no está en la base
+    tipoProcedencia: String(params.tipoProcedencia || '').toUpperCase()
+  };
 
+  // CONFIG_DOCUMENTOS filtrado por carrera y trámite (columna TRAMITES); incluye la convalidación si aplica.
   const lista = [];
-
-  cyc_documentosDe_(carrera).forEach(d => {
+  cyc_documentosDe_(carrera, info).forEach(d => {
     const docNombre = String(d.DOCUMENTO || '').trim();
     if (!docNombre) return;
-    if (tramite !== 'NUEVO_INGRESO' && docNombre.toUpperCase().includes('CERTIFICADO DE SECUNDARIA')) return;
     const item = {
       documento: docNombre,
       original: String(d.ORIGINAL || 'No'),
@@ -345,25 +350,7 @@ function construirListaDocumentos_(params) {
     lista.push(item);
   });
 
-  if (tramite === 'REINGRESO') {
-    lista.unshift({
-      documento: 'Historial académico original',
-      original: 'Sí',
-      copias: '1',
-      especificaciones: 'Requerido para trámites de reingreso y validación de avance académico.'
-    });
-  }
-
-  if (reins && !curpEnBD && (tipoProcedencia === 'ESTATAL' || tipoProcedencia === 'OTRO_SUBSISTEMA')) {
-    lista.unshift({
-      documento: 'Convalidación de estudios',
-      original: 'Sí',
-      copias: '1',
-      especificaciones: 'Requerida al provenir de escuela estatal o de otro subsistema educativo.'
-    });
-  }
-
-  const d = { reins: reins, carrera: carrera };
+  const d = { reins: reins, carrera: carrera, tramite: tramite };
   const plantillas = pf_plantillasDe_(d);
   const formatos = plantillas.length
     ? plantillas.map(r => ({
@@ -481,7 +468,11 @@ function doPost(e) {
 
   // El comprobante tarda unos segundos (Doc → PDF → correo): se genera ya sin el candado.
   try {
-    const comp = generarComprobante(r.comprobante.curp);
+    const comp = generarComprobante(r.comprobante.curp, {
+      tramite: r.comprobante.tramite,
+      otraEscuela: r.comprobante.otraEscuela,
+      tipoProcedencia: r.comprobante.tipoProcedencia
+    });
     if (comp.ok) {
       r.comprobante.pdfBase64 = comp.pdfBase64;
       r.comprobante.nombreArchivo = comp.nombreArchivo;
@@ -513,6 +504,17 @@ function guardarRegistroConCandado_(e) {
 
   const alumnoExistente = buscarAlumnoPorClave_(curp);
   const tramite = String(payload.tramite || 'NUEVO_INGRESO').toUpperCase();
+  if (TRAMITES_VALIDOS.indexOf(tramite) < 0) {
+    return { ok: false, mensaje: 'Trámite no válido. Recarga la página e intenta de nuevo.' };
+  }
+  const reins = tramite !== 'NUEVO_INGRESO';
+  const otraEscuela = reins && !alumnoExistente.encontrado;
+
+  // CONALEP es un subsistema separado: sus alumnos entran por nuevo ingreso (misma regla en app.js).
+  const procedencia = String(payload.tipoProcedencia || '') + ' ' + String(payload.escuelaProcedencia || '');
+  if (otraEscuela && /CONALEP/i.test(procedencia)) {
+    return { ok: false, mensaje: 'Los alumnos de CONALEP deben tramitar Nuevo ingreso.' };
+  }
 
   // Un registro existente no se sobrescribe desde el formulario público (regla 3 de privacidad).
   if (yaTieneTramite_(alumnoExistente, tramite)) {
@@ -581,6 +583,8 @@ function guardarRegistroConCandado_(e) {
     comprobante: {
       folio: noFicha,
       curp: curp,
+      otraEscuela: otraEscuela,
+      tipoProcedencia: payload.tipoProcedencia || '',
       nombreOficial: [payload.apellidoPaterno, payload.apellidoMaterno, payload.nombres].filter(Boolean).join(' ').toUpperCase(),
       tramite: tramite,
       semestres: Array.isArray(payload.semestresDestino) ? payload.semestresDestino.join(', ') : (payload.semestreDestino || ''),
