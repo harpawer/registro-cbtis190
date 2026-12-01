@@ -1,0 +1,217 @@
+-- Esquema de referencia (PostgreSQL 15+) para el sistema interno de Servicios Escolares · CBTis No. 190.
+-- Sale del prototipo en Google Sheets (ver BASE_DE_DATOS.md). Es un punto de partida para el equipo de desarrollo, no una migración lista.
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+-- ───────── Catálogos y configuración ─────────
+CREATE TABLE periodo (
+  id                 text PRIMARY KEY CHECK (id ~ '^\d{4}-\d{4}-[12]$'),   -- 2027-2028-1
+  ciclo              text NOT NULL,
+  semestre_del_ciclo smallint NOT NULL CHECK (semestre_del_ciclo IN (1,2)),
+  es_nuevo_ingreso   boolean NOT NULL DEFAULT false,
+  es_reinscripcion   boolean NOT NULL DEFAULT false
+);
+
+CREATE TABLE carrera (
+  id            smallserial PRIMARY KEY,
+  nombre        text NOT NULL UNIQUE,
+  clave_siseems text,
+  color_folder  text,
+  activa        boolean NOT NULL DEFAULT true
+);
+
+CREATE TABLE escuela_procedencia (
+  id           serial PRIMARY KEY,
+  cct          text UNIQUE,
+  nombre       text NOT NULL,
+  nivel        text NOT NULL CHECK (nivel IN ('SECUNDARIA','BACHILLERATO')),
+  tipo         text,
+  sostenimiento text,
+  subsistema   text CHECK (subsistema IN ('DGETI','ESTATAL','OTRO_SUBSISTEMA','CONALEP')),
+  municipio    text
+);
+
+CREATE TABLE beca (id serial PRIMARY KEY, nombre text NOT NULL, nivel text, activa boolean DEFAULT true);
+
+CREATE TABLE documento_requerido (
+  id          serial PRIMARY KEY,
+  orden       smallint,
+  nombre      text NOT NULL,
+  original    boolean, copias smallint,
+  especificaciones text,
+  obligatorio boolean NOT NULL DEFAULT true,
+  tramites    text[] NOT NULL,          -- NUEVO_INGRESO, REINSCRIPCION, REINGRESO, OTRA_ESCUELA
+  carreras    smallint[],               -- NULL = todas
+  enlace_formato text
+);
+
+CREATE TABLE configuracion (clave text PRIMARY KEY, valor text);
+
+-- ───────── Personas ─────────
+CREATE TABLE persona (
+  id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  curp               char(18) NOT NULL UNIQUE,
+  apellido_paterno   text NOT NULL,
+  apellido_materno   text,
+  nombres            text NOT NULL,
+  nombre_elegido     text,
+  fecha_nacimiento   date NOT NULL,
+  sexo               char(1) CHECK (sexo IN ('H','M','X')),
+  estado_civil       smallint,          -- código SISEEMS (1 = soltero)
+  clave_estado_nac   char(2),
+  clave_municipio_nac char(3),
+  nss                char(11),
+  correo             text CHECK (correo = lower(correo)),
+  telefono           char(10),
+  telefono_casa      char(10),
+  escuela_procedencia_id int REFERENCES escuela_procedencia(id),
+  promedio_procedencia numeric(4,2),
+  alerta_concordancia text,             -- CONCUERDA | APELLIDOS_INVERTIDOS | NO_CONCUERDA
+  creado             timestamptz NOT NULL DEFAULT now(),
+  actualizado        timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE domicilio (
+  persona_id          uuid PRIMARY KEY REFERENCES persona(id) ON DELETE CASCADE,
+  calle_numero        text, colonia text, cp char(5),
+  clave_estado        char(2), clave_municipio char(3), clave_localidad char(4),
+  municipio           text, localidad text
+);
+
+CREATE TABLE tutor (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  persona_id  uuid NOT NULL REFERENCES persona(id) ON DELETE CASCADE,
+  orden       smallint NOT NULL DEFAULT 1,
+  nombre      text NOT NULL, parentesco text, telefono char(10), correo text, ocupacion text,
+  misma_direccion boolean, direccion text
+);
+
+-- Datos sensibles: cifrar en reposo y restringir por rol.
+CREATE TABLE salud (
+  persona_id   uuid PRIMARY KEY REFERENCES persona(id) ON DELETE CASCADE,
+  ciclo_actualizacion text, actualizado timestamptz,
+  tiene_condicion boolean, enfermedades_cronicas text, alergias text, medicamentos text,
+  restricciones text, discapacidad_condicion_neuro text, protocolo_accion text,
+  tipo_sangre text, institucion_afiliacion text, no_afiliacion text, hospital_alterno text,
+  consentimiento_datos boolean NOT NULL, consentimiento_emergencia boolean NOT NULL,
+  consentimiento_fecha timestamptz NOT NULL, aviso_privacidad_version text NOT NULL,
+  firmante_tutor text, firmante_alumno text
+);
+CREATE TABLE contacto_emergencia (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  persona_id uuid NOT NULL REFERENCES persona(id) ON DELETE CASCADE,
+  orden smallint NOT NULL, nombre text NOT NULL, parentesco text, telefono char(10)
+);
+
+-- ───────── Trámites del periodo (antes INSCRIPCIONES_PERIODO) ─────────
+CREATE TABLE tramite (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  folio         text UNIQUE,                       -- INS-00001
+  no_ficha      text,
+  persona_id    uuid NOT NULL REFERENCES persona(id),
+  periodo_id    text NOT NULL REFERENCES periodo(id),
+  tipo          text NOT NULL CHECK (tipo IN ('NUEVO_INGRESO','REINSCRIPCION','REINGRESO')),
+  semestre_destino smallint CHECK (semestre_destino BETWEEN 1 AND 6),
+  turno         text CHECK (turno IN ('MATUTINO','VESPERTINO')),
+  estatus       text NOT NULL DEFAULT 'PREINSCRITO' CHECK (estatus IN ('PREINSCRITO','INSCRITO','CANCELADO')),
+  etapa         text,                              -- detalle de oficina: Documentos completos, Aceptado…
+  origen        text NOT NULL CHECK (origen IN ('FORMULARIO_WEB','VENTANILLA','APP')),
+  cotejo_matricula text,
+  fecha_solicitud timestamptz NOT NULL DEFAULT now(),
+  fecha_confirmacion timestamptz,
+  observaciones text,
+  pendiente_revision jsonb,                        -- cambios enviados por el público sin aplicar
+  UNIQUE (persona_id, periodo_id, tipo)
+);
+CREATE TABLE tramite_opcion (
+  tramite_id uuid REFERENCES tramite(id) ON DELETE CASCADE,
+  orden smallint CHECK (orden BETWEEN 1 AND 3),
+  carrera_id smallint NOT NULL REFERENCES carrera(id),
+  PRIMARY KEY (tramite_id, orden)
+);
+CREATE TABLE cupo_cita (fecha date, horario text, cupo smallint NOT NULL, activo boolean DEFAULT true, PRIMARY KEY (fecha, horario));
+CREATE TABLE cita (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tramite_id uuid NOT NULL REFERENCES tramite(id) ON DELETE CASCADE,
+  fecha date NOT NULL, horario text NOT NULL,
+  estado text NOT NULL DEFAULT 'AGENDADA', motivo_reprogramacion text,
+  creado timestamptz DEFAULT now(),
+  FOREIGN KEY (fecha, horario) REFERENCES cupo_cita(fecha, horario)
+);
+CREATE TABLE documento_entregado (
+  tramite_id uuid REFERENCES tramite(id) ON DELETE CASCADE,
+  documento_id int REFERENCES documento_requerido(id),
+  entregado boolean NOT NULL DEFAULT false, fecha date, observaciones text,
+  PRIMARY KEY (tramite_id, documento_id)
+);
+
+-- ───────── Alumnos, inscripciones y expediente ─────────
+CREATE TABLE grupo (
+  id serial PRIMARY KEY, periodo_id text REFERENCES periodo(id),
+  semestre smallint NOT NULL, letra text, turno text NOT NULL, carrera_id smallint REFERENCES carrera(id),
+  UNIQUE (periodo_id, semestre, letra, turno)
+);
+CREATE TABLE alumno (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  persona_id uuid NOT NULL UNIQUE REFERENCES persona(id),
+  numero_control char(14) NOT NULL UNIQUE,
+  generacion text,
+  estatus text NOT NULL DEFAULT 'ACTIVO' CHECK (estatus IN ('ACTIVO','BAJA_TEMPORAL','BAJA_DEFINITIVA','EGRESADO')),
+  materias_adeudadas smallint DEFAULT 0
+);
+CREATE TABLE inscripcion (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  alumno_id uuid NOT NULL REFERENCES alumno(id),
+  periodo_id text NOT NULL REFERENCES periodo(id),
+  tramite_id uuid REFERENCES tramite(id),
+  semestre smallint NOT NULL, grupo_id int REFERENCES grupo(id), turno text, carrera_id smallint REFERENCES carrera(id),
+  tipo text NOT NULL,              -- NUEVO_INGRESO, REINSCRIPCION, REINGRESO, PORTABILIDAD, REVALIDACION, REPETIDOR
+  fecha timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (alumno_id, periodo_id)
+);
+CREATE TABLE movimiento (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  alumno_id uuid NOT NULL REFERENCES alumno(id),
+  tipo text NOT NULL,              -- BAJA_TEMPORAL, BAJA_DEFINITIVA, CAMBIO_GRUPO, CAMBIO_TURNO…
+  fecha date NOT NULL, motivo text, autor uuid
+);
+CREATE TABLE expediente (
+  alumno_id uuid PRIMARY KEY REFERENCES alumno(id),
+  carpeta_archivos text,           -- ruta en el almacenamiento del servidor
+  situacion_academica text, beca_id int REFERENCES beca(id),
+  creado timestamptz DEFAULT now()
+);
+CREATE TABLE nota_oficina (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  alumno_id uuid NOT NULL REFERENCES alumno(id),
+  oficina text NOT NULL CHECK (oficina IN ('SERVICIOS_ESCOLARES','CONTROL_ESCOLAR','ORIENTACION','PSICOPEDAGOGICO')),
+  texto text NOT NULL, autor uuid, creado timestamptz DEFAULT now()
+);
+
+-- ───────── Usuarios y bitácora ─────────
+CREATE TABLE rol (id text PRIMARY KEY);   -- JEFATURA, CONTROL_ESCOLAR, ORIENTACION, PSICOPEDAGOGICO, CONSULTA
+CREATE TABLE usuario (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), correo text UNIQUE NOT NULL, nombre text, rol_id text REFERENCES rol(id), activo boolean DEFAULT true);
+CREATE TABLE bitacora (
+  id bigserial PRIMARY KEY, usuario_id uuid REFERENCES usuario(id), tabla text NOT NULL, registro_id text NOT NULL,
+  accion text NOT NULL, antes jsonb, despues jsonb, creado timestamptz DEFAULT now()
+);
+
+-- ───────── Exportación SISEEMS (nuevo ingreso inscrito del periodo) ─────────
+CREATE VIEW v_siseems_nuevo_ingreso AS
+SELECT (SELECT valor FROM configuracion WHERE clave = 'CCT')      AS cct,
+       p.nombres AS "NOMBRE", p.apellido_paterno AS "APATERNO", p.apellido_materno AS "AMATERNO",
+       p.fecha_nacimiento AS "FECHA_NACIMIENTO", p.curp AS "CURP", p.estado_civil AS "ECIVIL",
+       p.clave_estado_nac AS "CLAVE_ESTADO_NAC", p.clave_municipio_nac AS "CLAVE_MUNICIPIO_NAC",
+       d.clave_estado AS "CLAVE_ESTADO_VIVE", d.clave_municipio AS "CLAVE_MUNICIPIO_VIVE",
+       lpad(ltrim(d.clave_localidad,'0'),3,'0') AS "CLAVE_LOCALIDAD_VIVE",
+       d.colonia AS "COLONIA_VIVE", d.calle_numero AS "CALLE_VIVE", d.cp AS "CP_VIVE",
+       p.telefono_casa AS "TEL_CASA", p.telefono AS "CELULAR", p.correo AS "CORREO",
+       c1.clave_siseems AS "1RA OPCION", c2.clave_siseems AS "2DA OPCION", c3.clave_siseems AS "3RA OPCION",
+       p.nss AS "NUMERO SEGURIDAD SOCIAL (NSS)", t.periodo_id
+FROM tramite t
+JOIN persona p ON p.id = t.persona_id
+LEFT JOIN domicilio d ON d.persona_id = p.id
+LEFT JOIN tramite_opcion o1 ON o1.tramite_id = t.id AND o1.orden = 1 LEFT JOIN carrera c1 ON c1.id = o1.carrera_id
+LEFT JOIN tramite_opcion o2 ON o2.tramite_id = t.id AND o2.orden = 2 LEFT JOIN carrera c2 ON c2.id = o2.carrera_id
+LEFT JOIN tramite_opcion o3 ON o3.tramite_id = t.id AND o3.orden = 3 LEFT JOIN carrera c3 ON c3.id = o3.carrera_id
+WHERE t.tipo = 'NUEVO_INGRESO' AND t.estatus = 'INSCRITO';
