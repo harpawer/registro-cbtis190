@@ -13,7 +13,24 @@ Prototipo publicado como artefacto privado en claude.ai. Requiere iniciar sesió
 | Servicios Escolares | Justificantes, responsivas, circulares, actas, regularización, registro, estadísticas, docentes | Documentos oficiales con membrete y su registro. | `justificantes`, `incidencias`, `regularizacion`, `grupos`… |
 | Orientación Educativa | Orientación, disciplinario | Reportes, contacto con familias, casos. | `contactos`, `bitacora`, `disciplina`, `academicas`. |
 | Psicopedagógico | Agenda, justificantes de citas, carnets | Citas y seguimiento. | `citas`, `avisos_psico` (hoja «Control Psicología»). |
+| Servicios Escolares y Vinculación | **Agenda de eventos** (`js/agenda.js`, en Inicio) | Eventos con fecha, hora, lugar, área del plantel, responsable, departamento y lista de «qué se necesita»; estados programado / hecho / cancelado con historial; pendientes con fecha límite y anotaciones. | Base interna `agenda`. |
 | Configuración | Personal y accesos, ajustes | Roles por oficina, firmas, carpetas de Drive. | `sys/accesos`, `config/*`. |
+
+## Agenda de eventos (Inicio)
+
+La ven y editan la **Jefatura de Servicios Escolares** y la oficina **Vinculación** (rol `vinculacion`, se asigna en *Configuración › Personal y accesos*; su único apartado es Inicio). Las demás oficinas no la ven. Solo la jefatura elimina eventos; los demás los cancelan.
+
+Colección `agenda` de la base interna (regla de acceso: lectura y escritura para usuarios con acceso de uso, `interact`). Cada documento tiene un campo `tipo`:
+
+| tipo | Campos |
+|---|---|
+| `evento` | `titulo`, `fecha` (AAAA-MM-DD), `horaIni`, `horaFin` (HH:MM), `lugar`, `area` (área del plantel, lista sugerida y texto libre), `responsable`, `descripcion`, `depto` (`SE`, `VIN`, `AMBOS`), `necesita` [`{t, ok}`], `estado` (`programado`, `hecho`, `cancelado`), `motivoCancel`, `hechoEl` |
+| `pendiente` | `texto`, `fecha` (límite, opcional), `depto`, `hecho` |
+| `nota` | `texto`, `depto` |
+
+Todos llevan `creado`, `creadoPor` (oficina), `actualizado` e `hist` [`{f, quien, t}`] con los últimos 60 cambios (qué cambió, cuándo y qué oficina).
+
+Vistas: semana, mes y lista de próximos eventos; filtro por departamento. En el sistema final corresponde a las tablas `evento`, `evento_requerimiento`, `pendiente` y `anotacion` de [esquema_propuesto.sql](esquema_propuesto.sql); el historial pasa a `bitacora`.
 
 ## API interna entre módulos (prototipo)
 
@@ -31,13 +48,14 @@ Todos los valores escritos se sanean (`= + - @` → se antepone apóstrofo) y la
 
 ## Permisos sugeridos para el sistema final
 
-| Sección | Jefatura | Control Escolar | Orientación | Psicopedagógico |
-|---|---|---|---|---|
-| Datos personales y tutor | Leer/editar | Leer/editar | Leer | Leer |
-| Trámite e inscripción | Leer/editar | Leer/editar | — | — |
-| Salud y emergencias | Leer | Leer (contactos) | Leer (contactos) | Leer |
-| Notas de cada oficina | Todas | Propias | Propias | Propias |
-| Exportar SISEEMS | Sí | Sí | — | — |
+| Sección | Jefatura | Control Escolar | Orientación | Psicopedagógico | Vinculación |
+|---|---|---|---|---|---|
+| Datos personales y tutor | Leer/editar | Leer/editar | Leer | Leer | — |
+| Trámite e inscripción | Leer/editar | Leer/editar | — | — | — |
+| Salud y emergencias | Leer | Leer (contactos) | Leer (contactos) | Leer | — |
+| Notas de cada oficina | Todas | Propias | Propias | Propias | — |
+| Exportar SISEEMS | Sí | Sí | — | — | — |
+| Agenda de eventos, pendientes y anotaciones | Leer/editar/eliminar | — | — | — | Leer/editar |
 
 ## Pendientes conocidos del prototipo
 

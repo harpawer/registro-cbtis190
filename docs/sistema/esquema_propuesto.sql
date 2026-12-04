@@ -189,12 +189,28 @@ CREATE TABLE nota_oficina (
 );
 
 -- ───────── Usuarios y bitácora ─────────
-CREATE TABLE rol (id text PRIMARY KEY);   -- JEFATURA, CONTROL_ESCOLAR, ORIENTACION, PSICOPEDAGOGICO, CONSULTA
+CREATE TABLE rol (id text PRIMARY KEY);   -- JEFATURA, CONTROL_ESCOLAR, ORIENTACION, PSICOPEDAGOGICO, VINCULACION, CONSULTA
 CREATE TABLE usuario (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), correo text UNIQUE NOT NULL, nombre text, rol_id text REFERENCES rol(id), activo boolean DEFAULT true);
 CREATE TABLE bitacora (
   id bigserial PRIMARY KEY, usuario_id uuid REFERENCES usuario(id), tabla text NOT NULL, registro_id text NOT NULL,
   accion text NOT NULL, antes jsonb, despues jsonb, creado timestamptz DEFAULT now()
 );
+
+-- ───────── Agenda de eventos (Servicios Escolares y Vinculación) ─────────
+CREATE TABLE area_plantel (id serial PRIMARY KEY, nombre text UNIQUE NOT NULL, activo boolean DEFAULT true);
+CREATE TABLE evento (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), titulo text NOT NULL, fecha date NOT NULL, hora_inicio time, hora_fin time,
+  lugar text, area_id int REFERENCES area_plantel(id), area_texto text, responsable text, descripcion text,
+  departamento text NOT NULL CHECK (departamento IN ('SERVICIOS_ESCOLARES','VINCULACION','AMBOS')),
+  estado text NOT NULL DEFAULT 'PROGRAMADO' CHECK (estado IN ('PROGRAMADO','HECHO','CANCELADO')),
+  motivo_cancelacion text, hecho_en timestamptz, creado_por uuid REFERENCES usuario(id),
+  creado timestamptz DEFAULT now(), actualizado timestamptz DEFAULT now(),
+  CHECK (hora_fin IS NULL OR hora_inicio IS NULL OR hora_fin >= hora_inicio)
+);
+CREATE TABLE evento_requerimiento (id bigserial PRIMARY KEY, evento_id uuid REFERENCES evento(id) ON DELETE CASCADE, orden smallint, descripcion text NOT NULL, listo boolean DEFAULT false);
+CREATE TABLE pendiente (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), texto text NOT NULL, fecha_limite date, departamento text NOT NULL, hecho boolean DEFAULT false, creado_por uuid REFERENCES usuario(id), creado timestamptz DEFAULT now(), actualizado timestamptz DEFAULT now());
+CREATE TABLE anotacion (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), texto text NOT NULL, departamento text NOT NULL, creado_por uuid REFERENCES usuario(id), creado timestamptz DEFAULT now(), actualizado timestamptz DEFAULT now());
+CREATE INDEX evento_fecha_idx ON evento (fecha);
 
 -- ───────── Exportación SISEEMS (nuevo ingreso inscrito del periodo) ─────────
 CREATE VIEW v_siseems_nuevo_ingreso AS
