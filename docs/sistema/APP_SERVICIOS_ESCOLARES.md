@@ -13,7 +13,42 @@ Prototipo publicado como artefacto privado en claude.ai. Requiere iniciar sesió
 | Servicios Escolares | Justificantes, responsivas, circulares, actas, regularización, registro, estadísticas, docentes | Documentos oficiales con membrete y su registro. | `justificantes`, `incidencias`, `regularizacion`, `grupos`… |
 | Orientación Educativa | Orientación, disciplinario | Reportes, contacto con familias, casos. | `contactos`, `bitacora`, `disciplina`, `academicas`. |
 | Psicopedagógico | Agenda, justificantes de citas, carnets | Citas y seguimiento. | `citas`, `avisos_psico` (hoja «Control Psicología»). |
+| Servicios Escolares y Vinculación | **Agenda de eventos** (`js/agenda.js`, en Inicio) | Eventos con fecha, hora, lugar, área del plantel, responsable, departamento y lista de «qué se necesita»; estados programado / hecho / cancelado con historial; pendientes con fecha límite y anotaciones. | Base interna `agenda`. |
 | Configuración | Personal y accesos, ajustes | Roles por oficina, firmas, carpetas de Drive. | `sys/accesos`, `config/*`. |
+
+## Agenda de eventos (Inicio)
+
+La ven y editan la **Jefatura de Servicios Escolares** y la oficina **Vinculación** (rol `vinculacion`, se asigna en *Configuración › Personal y accesos*; su único apartado es Inicio). Las demás oficinas no la ven. Solo la jefatura elimina eventos; los demás los cancelan.
+
+Colección `agenda` de la base interna (regla de acceso: lectura y escritura para usuarios con acceso de uso, `interact`). Cada documento tiene un campo `tipo`:
+
+| tipo | Campos |
+|---|---|
+| `evento` | `titulo`, `fecha` (AAAA-MM-DD), `horaIni`, `horaFin` (HH:MM), `lugar`, `area` (área del plantel, lista sugerida y texto libre), `responsables` (lista: departamentos —Servicios Escolares, Vinculación, Orientación Educativa, Servicios Docentes, Dirección, Subdirección—, docentes de la colección `grupos` o texto libre; `responsable` guarda la misma lista unida por comas para compatibilidad), `descripcion`, `depto` (`SE`, `VIN`, `AMBOS`), `turno` (`Matutino`, `Vespertino`, `Ambos`), `necesita` [`{t, ok}`], `estado` (`programado`, `hecho`, `cancelado`), `motivoCancel`, `hechoEl` |
+| `pendiente` | `texto`, `fecha` (límite, opcional), `depto`, `turno`, `hecho` |
+| `nota` | `texto`, `depto` |
+
+Todos llevan `creado`, `creadoPor` (oficina), `actualizado` e `hist` [`{f, quien, t}`] con los últimos 60 cambios (qué cambió, cuándo y qué oficina).
+
+Vistas: semana, mes y lista de próximos eventos; filtros por departamento y por turno (un evento «Ambos» aparece en los dos). Cada turno tiene su marca de color (MAT, VES, AMBOS). Los eventos anteriores sin turno se tratan como «Ambos». En el sistema final corresponde a las tablas `evento`, `evento_requerimiento`, `pendiente` y `anotacion` de [esquema_propuesto.sql](esquema_propuesto.sql); el historial pasa a `bitacora`.
+
+## Bitácora del día (jefatura)
+
+`js/bitacora-diaria.js`, menú Servicios Escolares › **Bitácora del día** (`data-v="diario"`). Solo la usa la Jefatura de Servicios Escolares (decisión de Yere, 2026-12-04); la colección `diario` no tiene regla de acceso, así que solo la cuenta administradora lee y escribe.
+
+| Campo | Descripción |
+|---|---|
+| `fecha`, `hora` | Día y hora de la atención. La hora se toma del reloj al guardar y se puede corregir. |
+| `quien` | `padre`, `alumno`, `docente`, `directivo`, `personal`, `externo`. |
+| `medio` | Presencial, Llamada, Mensaje, Correo. |
+| `persona`, `parentesco` | A quién se atendió (los tutores del expediente se ofrecen como atajo). |
+| `alumno` | `{control, nombre, grupo, turno}` tomado del padrón; si no está en el padrón, solo `nombre` (y `alumnoTexto`). |
+| `asunto`, `detalle`, `acuerdos` | Texto libre; `asunto` es obligatorio. |
+| `estado`, `canalizadoA` | `atendido`, `pendiente` o `canalizado` (a un área). |
+| `enAgenda` | `true` si se mandó a «Pendientes» de la agenda (`SJAgenda.agregarPendiente`). |
+| `hist`, `creado`, `creadoPor`, `actualizado` | Historial de cambios (últimos 40). |
+
+Vistas: día (abre en hoy, con pendientes de días anteriores) y consulta (búsqueda por alumno, número de control, persona o asunto; rango de fechas; estado). Impresión del día o de la consulta en Word/PDF con membrete. En el expediente, la pestaña Historial muestra las atenciones del alumno (`SJDiario.htmlAlumno`).
 
 ## API interna entre módulos (prototipo)
 
@@ -29,15 +64,18 @@ Prototipo publicado como artefacto privado en claude.ai. Requiere iniciar sesió
 
 Todos los valores escritos se sanean (`= + - @` → se antepone apóstrofo) y las columnas se localizan por encabezado.
 
+Confirmaciones: el visor del prototipo bloquea `confirm()` y `prompt()` del navegador (regresan «cancelar» sin mostrar nada). Toda pregunta de «¿Seguro?» usa `await SJAviso.confirmar(texto)` (regresa `true`/`false`) y `await SJAviso.preguntar(texto, valorInicial)` (regresa el texto o `null`), definidos en `js/avisos.js`. En el sistema final conviene un componente de diálogo equivalente.
+
 ## Permisos sugeridos para el sistema final
 
-| Sección | Jefatura | Control Escolar | Orientación | Psicopedagógico |
-|---|---|---|---|---|
-| Datos personales y tutor | Leer/editar | Leer/editar | Leer | Leer |
-| Trámite e inscripción | Leer/editar | Leer/editar | — | — |
-| Salud y emergencias | Leer | Leer (contactos) | Leer (contactos) | Leer |
-| Notas de cada oficina | Todas | Propias | Propias | Propias |
-| Exportar SISEEMS | Sí | Sí | — | — |
+| Sección | Jefatura | Control Escolar | Orientación | Psicopedagógico | Vinculación |
+|---|---|---|---|---|---|
+| Datos personales y tutor | Leer/editar | Leer/editar | Leer | Leer | — |
+| Trámite e inscripción | Leer/editar | Leer/editar | — | — | — |
+| Salud y emergencias | Leer | Leer (contactos) | Leer (contactos) | Leer | — |
+| Notas de cada oficina | Todas | Propias | Propias | Propias | — |
+| Exportar SISEEMS | Sí | Sí | — | — | — |
+| Agenda de eventos, pendientes y anotaciones | Leer/editar/eliminar | — | — | — | Leer/editar |
 
 ## Pendientes conocidos del prototipo
 
