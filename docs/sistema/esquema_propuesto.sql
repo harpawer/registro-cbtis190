@@ -200,7 +200,8 @@ CREATE TABLE bitacora (
 CREATE TABLE area_plantel (id serial PRIMARY KEY, nombre text UNIQUE NOT NULL, activo boolean DEFAULT true);
 CREATE TABLE evento (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), titulo text NOT NULL, fecha date NOT NULL, hora_inicio time, hora_fin time,
-  lugar text, area_id int REFERENCES area_plantel(id), area_texto text, responsable text, descripcion text,
+  lugar text, area_id int REFERENCES area_plantel(id), area_texto text, responsable text, -- texto unido; detalle en evento_responsable
+  descripcion text,
   departamento text NOT NULL CHECK (departamento IN ('SERVICIOS_ESCOLARES','VINCULACION','AMBOS')),
   turno text NOT NULL DEFAULT 'AMBOS' CHECK (turno IN ('MATUTINO','VESPERTINO','AMBOS')),
   estado text NOT NULL DEFAULT 'PROGRAMADO' CHECK (estado IN ('PROGRAMADO','HECHO','CANCELADO')),
@@ -210,6 +211,13 @@ CREATE TABLE evento (
 );
 CREATE TABLE evento_requerimiento (id bigserial PRIMARY KEY, evento_id uuid REFERENCES evento(id) ON DELETE CASCADE, orden smallint, descripcion text NOT NULL, listo boolean DEFAULT false);
 CREATE TABLE pendiente (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), texto text NOT NULL, fecha_limite date, departamento text NOT NULL, turno text NOT NULL DEFAULT 'AMBOS', hecho boolean DEFAULT false, creado_por uuid REFERENCES usuario(id), creado timestamptz DEFAULT now(), actualizado timestamptz DEFAULT now());
+CREATE TABLE evento_responsable (evento_id uuid REFERENCES evento(id) ON DELETE CASCADE, tipo text NOT NULL CHECK (tipo IN ('DEPARTAMENTO','DOCENTE','OTRO')), nombre text NOT NULL, PRIMARY KEY (evento_id, nombre));
+CREATE TABLE bitacora_diaria (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), fecha date NOT NULL, hora time,
+  quien text CHECK (quien IN ('padre','alumno','docente','directivo','personal','externo')), medio text, persona text, parentesco text,
+  alumno_control text, alumno_nombre text, asunto text NOT NULL, detalle text, acuerdos text,
+  estado text NOT NULL DEFAULT 'atendido' CHECK (estado IN ('atendido','pendiente','canalizado')), canalizado_a text, pendiente_id uuid,
+  creado_por uuid REFERENCES usuario(id), creado timestamptz DEFAULT now(), actualizado timestamptz DEFAULT now());
+CREATE INDEX bitacora_diaria_fecha ON bitacora_diaria(fecha); CREATE INDEX bitacora_diaria_alumno ON bitacora_diaria(alumno_control);
 CREATE TABLE anotacion (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), texto text NOT NULL, departamento text NOT NULL, creado_por uuid REFERENCES usuario(id), creado timestamptz DEFAULT now(), actualizado timestamptz DEFAULT now());
 CREATE INDEX evento_fecha_idx ON evento (fecha);
 

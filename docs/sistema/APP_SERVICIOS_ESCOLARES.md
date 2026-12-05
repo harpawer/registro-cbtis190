@@ -24,13 +24,31 @@ Colección `agenda` de la base interna (regla de acceso: lectura y escritura par
 
 | tipo | Campos |
 |---|---|
-| `evento` | `titulo`, `fecha` (AAAA-MM-DD), `horaIni`, `horaFin` (HH:MM), `lugar`, `area` (área del plantel, lista sugerida y texto libre), `responsable`, `descripcion`, `depto` (`SE`, `VIN`, `AMBOS`), `turno` (`Matutino`, `Vespertino`, `Ambos`), `necesita` [`{t, ok}`], `estado` (`programado`, `hecho`, `cancelado`), `motivoCancel`, `hechoEl` |
+| `evento` | `titulo`, `fecha` (AAAA-MM-DD), `horaIni`, `horaFin` (HH:MM), `lugar`, `area` (área del plantel, lista sugerida y texto libre), `responsables` (lista: departamentos —Servicios Escolares, Vinculación, Orientación Educativa, Servicios Docentes, Dirección, Subdirección—, docentes de la colección `grupos` o texto libre; `responsable` guarda la misma lista unida por comas para compatibilidad), `descripcion`, `depto` (`SE`, `VIN`, `AMBOS`), `turno` (`Matutino`, `Vespertino`, `Ambos`), `necesita` [`{t, ok}`], `estado` (`programado`, `hecho`, `cancelado`), `motivoCancel`, `hechoEl` |
 | `pendiente` | `texto`, `fecha` (límite, opcional), `depto`, `turno`, `hecho` |
 | `nota` | `texto`, `depto` |
 
 Todos llevan `creado`, `creadoPor` (oficina), `actualizado` e `hist` [`{f, quien, t}`] con los últimos 60 cambios (qué cambió, cuándo y qué oficina).
 
 Vistas: semana, mes y lista de próximos eventos; filtros por departamento y por turno (un evento «Ambos» aparece en los dos). Cada turno tiene su marca de color (MAT, VES, AMBOS). Los eventos anteriores sin turno se tratan como «Ambos». En el sistema final corresponde a las tablas `evento`, `evento_requerimiento`, `pendiente` y `anotacion` de [esquema_propuesto.sql](esquema_propuesto.sql); el historial pasa a `bitacora`.
+
+## Bitácora del día (jefatura)
+
+`js/bitacora-diaria.js`, menú Servicios Escolares › **Bitácora del día** (`data-v="diario"`). Solo la usa la Jefatura de Servicios Escolares (decisión de Yere, 2026-12-04); la colección `diario` no tiene regla de acceso, así que solo la cuenta administradora lee y escribe.
+
+| Campo | Descripción |
+|---|---|
+| `fecha`, `hora` | Día y hora de la atención. La hora se toma del reloj al guardar y se puede corregir. |
+| `quien` | `padre`, `alumno`, `docente`, `directivo`, `personal`, `externo`. |
+| `medio` | Presencial, Llamada, Mensaje, Correo. |
+| `persona`, `parentesco` | A quién se atendió (los tutores del expediente se ofrecen como atajo). |
+| `alumno` | `{control, nombre, grupo, turno}` tomado del padrón; si no está en el padrón, solo `nombre` (y `alumnoTexto`). |
+| `asunto`, `detalle`, `acuerdos` | Texto libre; `asunto` es obligatorio. |
+| `estado`, `canalizadoA` | `atendido`, `pendiente` o `canalizado` (a un área). |
+| `enAgenda` | `true` si se mandó a «Pendientes» de la agenda (`SJAgenda.agregarPendiente`). |
+| `hist`, `creado`, `creadoPor`, `actualizado` | Historial de cambios (últimos 40). |
+
+Vistas: día (abre en hoy, con pendientes de días anteriores) y consulta (búsqueda por alumno, número de control, persona o asunto; rango de fechas; estado). Impresión del día o de la consulta en Word/PDF con membrete. En el expediente, la pestaña Historial muestra las atenciones del alumno (`SJDiario.htmlAlumno`).
 
 ## API interna entre módulos (prototipo)
 
