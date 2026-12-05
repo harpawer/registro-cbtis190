@@ -202,13 +202,14 @@ CREATE TABLE evento (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), titulo text NOT NULL, fecha date NOT NULL, hora_inicio time, hora_fin time,
   lugar text, area_id int REFERENCES area_plantel(id), area_texto text, responsable text, descripcion text,
   departamento text NOT NULL CHECK (departamento IN ('SERVICIOS_ESCOLARES','VINCULACION','AMBOS')),
+  turno text NOT NULL DEFAULT 'AMBOS' CHECK (turno IN ('MATUTINO','VESPERTINO','AMBOS')),
   estado text NOT NULL DEFAULT 'PROGRAMADO' CHECK (estado IN ('PROGRAMADO','HECHO','CANCELADO')),
   motivo_cancelacion text, hecho_en timestamptz, creado_por uuid REFERENCES usuario(id),
   creado timestamptz DEFAULT now(), actualizado timestamptz DEFAULT now(),
   CHECK (hora_fin IS NULL OR hora_inicio IS NULL OR hora_fin >= hora_inicio)
 );
 CREATE TABLE evento_requerimiento (id bigserial PRIMARY KEY, evento_id uuid REFERENCES evento(id) ON DELETE CASCADE, orden smallint, descripcion text NOT NULL, listo boolean DEFAULT false);
-CREATE TABLE pendiente (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), texto text NOT NULL, fecha_limite date, departamento text NOT NULL, hecho boolean DEFAULT false, creado_por uuid REFERENCES usuario(id), creado timestamptz DEFAULT now(), actualizado timestamptz DEFAULT now());
+CREATE TABLE pendiente (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), texto text NOT NULL, fecha_limite date, departamento text NOT NULL, turno text NOT NULL DEFAULT 'AMBOS', hecho boolean DEFAULT false, creado_por uuid REFERENCES usuario(id), creado timestamptz DEFAULT now(), actualizado timestamptz DEFAULT now());
 CREATE TABLE anotacion (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), texto text NOT NULL, departamento text NOT NULL, creado_por uuid REFERENCES usuario(id), creado timestamptz DEFAULT now(), actualizado timestamptz DEFAULT now());
 CREATE INDEX evento_fecha_idx ON evento (fecha);
 

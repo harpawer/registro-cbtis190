@@ -24,13 +24,13 @@ Colección `agenda` de la base interna (regla de acceso: lectura y escritura par
 
 | tipo | Campos |
 |---|---|
-| `evento` | `titulo`, `fecha` (AAAA-MM-DD), `horaIni`, `horaFin` (HH:MM), `lugar`, `area` (área del plantel, lista sugerida y texto libre), `responsable`, `descripcion`, `depto` (`SE`, `VIN`, `AMBOS`), `necesita` [`{t, ok}`], `estado` (`programado`, `hecho`, `cancelado`), `motivoCancel`, `hechoEl` |
-| `pendiente` | `texto`, `fecha` (límite, opcional), `depto`, `hecho` |
+| `evento` | `titulo`, `fecha` (AAAA-MM-DD), `horaIni`, `horaFin` (HH:MM), `lugar`, `area` (área del plantel, lista sugerida y texto libre), `responsable`, `descripcion`, `depto` (`SE`, `VIN`, `AMBOS`), `turno` (`Matutino`, `Vespertino`, `Ambos`), `necesita` [`{t, ok}`], `estado` (`programado`, `hecho`, `cancelado`), `motivoCancel`, `hechoEl` |
+| `pendiente` | `texto`, `fecha` (límite, opcional), `depto`, `turno`, `hecho` |
 | `nota` | `texto`, `depto` |
 
 Todos llevan `creado`, `creadoPor` (oficina), `actualizado` e `hist` [`{f, quien, t}`] con los últimos 60 cambios (qué cambió, cuándo y qué oficina).
 
-Vistas: semana, mes y lista de próximos eventos; filtro por departamento. En el sistema final corresponde a las tablas `evento`, `evento_requerimiento`, `pendiente` y `anotacion` de [esquema_propuesto.sql](esquema_propuesto.sql); el historial pasa a `bitacora`.
+Vistas: semana, mes y lista de próximos eventos; filtros por departamento y por turno (un evento «Ambos» aparece en los dos). Cada turno tiene su marca de color (MAT, VES, AMBOS). Los eventos anteriores sin turno se tratan como «Ambos». En el sistema final corresponde a las tablas `evento`, `evento_requerimiento`, `pendiente` y `anotacion` de [esquema_propuesto.sql](esquema_propuesto.sql); el historial pasa a `bitacora`.
 
 ## API interna entre módulos (prototipo)
 
@@ -45,6 +45,8 @@ Vistas: semana, mes y lista de próximos eventos; filtro por departamento. En el
 | `siseems()` / `descargarSiseems(filas)` | Arma y descarga el layout SISEEMS. |
 
 Todos los valores escritos se sanean (`= + - @` → se antepone apóstrofo) y las columnas se localizan por encabezado.
+
+Confirmaciones: el visor del prototipo bloquea `confirm()` y `prompt()` del navegador (regresan «cancelar» sin mostrar nada). Toda pregunta de «¿Seguro?» usa `await SJAviso.confirmar(texto)` (regresa `true`/`false`) y `await SJAviso.preguntar(texto, valorInicial)` (regresa el texto o `null`), definidos en `js/avisos.js`. En el sistema final conviene un componente de diálogo equivalente.
 
 ## Permisos sugeridos para el sistema final
 
