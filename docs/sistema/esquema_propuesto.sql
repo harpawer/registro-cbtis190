@@ -159,6 +159,26 @@ CREATE TABLE alumno (
   estatus text NOT NULL DEFAULT 'ACTIVO' CHECK (estatus IN ('ACTIVO','BAJA_TEMPORAL','BAJA_DEFINITIVA','EGRESADO')),
   materias_adeudadas smallint DEFAULT 0
 );
+-- Materias adeudadas (app v120: expedientes/<control>.ce.adeudadas). Fuente única; alumno.materias_adeudadas se calcula de aquí.
+CREATE TABLE plan_estudios (
+  id serial PRIMARY KEY, nombre text NOT NULL,          -- p. ej. MCCEMS 2023
+  generacion_desde text, generacion_hasta text           -- generaciones a las que aplica
+);
+CREATE TABLE asignatura (
+  id serial PRIMARY KEY, plan_id int REFERENCES plan_estudios(id),
+  semestre smallint NOT NULL CHECK (semestre BETWEEN 1 AND 6), carrera_id smallint REFERENCES carrera(id), -- NULL = tronco común
+  nombre text NOT NULL, UNIQUE (plan_id, semestre, carrera_id, nombre)
+);
+CREATE TABLE materia_adeudada (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  alumno_id uuid NOT NULL REFERENCES alumno(id),
+  asignatura_id int REFERENCES asignatura(id), asignatura_texto text, -- texto mientras no exista el catálogo
+  semestre smallint, periodo_reprobada text,             -- notación SISEEMS, p. ej. 2-2025
+  via text CHECK (via IN ('Pendiente de definir','Examen extraordinario','Curso intersemestral','Recursamiento','Asesorías / regularización')),
+  estado text NOT NULL DEFAULT 'Pendiente' CHECK (estado IN ('Pendiente','En curso','Acreditada','No acreditada')),
+  fecha date, calificacion text,
+  actualizado timestamptz NOT NULL DEFAULT now(), actualizado_por text
+);
 CREATE TABLE inscripcion (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   alumno_id uuid NOT NULL REFERENCES alumno(id),

@@ -58,6 +58,21 @@ Pendiente rápido ligado al caso (v119): la barra «⚡ Pendiente rápido» tien
 
 Vistas: día (abre en hoy, con pendientes de días anteriores) y consulta (búsqueda por alumno, número de control, persona o asunto; rango de fechas; estado). Impresión del día o de la consulta en Word/PDF con membrete. En el expediente, la pestaña Historial muestra las atenciones del alumno (`SJDiario.htmlAlumno`).
 
+## Expediente: Resumen y estatus académico (v120)
+
+**Resumen.** Primera pestaña del expediente para todas las oficinas, solo de consulta (`cuerpoResumen` en `js/sistema.js`). Indicadores: situación académica, materias adeudadas, estatus de inscripción y documentos faltantes (solo Control Escolar y jefatura), caso «Por formalizar» y su etapa (todas menos Psicopedagógico), reportes y justificantes (Orientación y jefatura), próxima cita psicopedagógica. Debajo: datos generales (tutor principal solo para quien tiene la pestaña Tutores), materias adeudadas por semestre, materias ya acreditadas, caso «Por formalizar» con sus pendientes y fecha compromiso (`SJRegul.pendientes`, `SJRegul.compromiso`), inscripción y las últimas 6 acciones del historial. Cada oficina ve solo lo que corresponde a sus pestañas (`VISTAS_EXP`).
+
+**Estatus académico capturado en el expediente.** El expediente es la fuente única de las materias adeudadas: `expedientes/<control>.ce = {situacion, adeudadas:[{id, asignatura, semestre, periodo, via, estado, fecha, calif}], repite:{activo, semestre, ciclo, motivo}, beca, obs}`. Lo editan Control Escolar y la jefatura (`SECC.ce`).
+- Captura por semestre: se elige el semestre (1º a 6º) y se marcan varias materias a la vez, con el mismo periodo y vía. El periodo en que se reprobó se calcula hacia atrás desde el periodo actual en notación SISEEMS (`1-2026` = ago 2026–ene 2027).
+- Catálogo de materias (`catAsig`): horarios (`datos/horarios.js`, `HORARIOS_SJ`), listas de docentes por grupo (`grupos`) y materias ya capturadas en otros expedientes, sin repetir por acentos. Una materia que no esté se escribe a mano y queda disponible después. **Pendiente:** catálogo de planes de estudio por generación (MCCEMS y plan anterior), cuando la jefatura entregue los mapas curriculares.
+- Al marcar «Acreditada» se pone la fecha del día si está vacía. Salir con cambios sin guardar pide confirmación.
+- Al guardar (`guardarCEexp`): se recalcula la situación (`SJControl.calcular`: Repetidor, Irregular o Regular; las bajas se conservan); se agrega al historial el detalle de los cambios (`difCE`: materias agregadas o quitadas, cambios de estado, vía, calificación, repetidor, beca y observaciones); y se actualiza `alumnos/<control>.estatus` solo si el alumno está activo.
+- Control Escolar › Estatus académico y la importación masiva siguen escribiendo el mismo campo `ce`.
+
+API nueva: `SJControl.calcular(ce, alumno)`, `SJControl.asignaturas(semestre)`, `SJControl.VIAS`, `SJControl.periodo()`; `SJRegul.pendientes(caso)`, `SJRegul.compromiso(caso)`.
+
+En el sistema final: tabla `materia_adeudada` (ver `esquema_propuesto.sql`) y `alumno.materias_adeudadas` como vista calculada, no como número capturado.
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
