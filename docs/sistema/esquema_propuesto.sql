@@ -223,6 +223,9 @@ CREATE TABLE bitacora_diaria (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), fec
   alumno_control text, alumno_nombre text, asunto text NOT NULL, detalle text, acuerdos text,
   estado text NOT NULL DEFAULT 'atendido' CHECK (estado IN ('atendido','pendiente','canalizado')), canalizado_a text, pendiente_id uuid,
   creado_por uuid REFERENCES usuario(id), creado timestamptz DEFAULT now(), actualizado timestamptz DEFAULT now());
+CREATE TABLE bitacora_seguimiento (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bitacora_id uuid NOT NULL REFERENCES bitacora_diaria(id) ON DELETE CASCADE,
+  fecha date NOT NULL, hora time, texto text NOT NULL, pendiente_texto text, creado_por uuid REFERENCES usuario(id), creado timestamptz DEFAULT now());
+-- pendiente.bitacora_id uuid REFERENCES bitacora_diaria(id): liga un pendiente de la agenda con su entrada de la bitácora.
 CREATE INDEX bitacora_diaria_fecha ON bitacora_diaria(fecha); CREATE INDEX bitacora_diaria_alumno ON bitacora_diaria(alumno_control);
 CREATE TABLE anotacion (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), texto text NOT NULL, departamento text NOT NULL, creado_por uuid REFERENCES usuario(id), creado timestamptz DEFAULT now(), actualizado timestamptz DEFAULT now());
 CREATE INDEX evento_fecha_idx ON evento (fecha);

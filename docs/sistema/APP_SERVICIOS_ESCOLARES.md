@@ -52,6 +52,8 @@ Documento `agenda/<id>` con `tipo:"recurrente"`: `texto`, `frec` (`diaria` = lun
 | `enAgenda` | `true` si se mandó a «Pendientes» de la agenda (`SJAgenda.agregarPendiente`). |
 | `hist`, `creado`, `creadoPor`, `actualizado` | Historial de cambios (últimos 40). |
 
+Seguimiento (v118): cada entrada guarda `seg: [{id, fecha, hora, t, quien, pendiente}]`, notas con fecha y hora automáticas. Se agregan desde la bitácora («+ Seguimiento», que también puede cambiar el `estado`) o desde un pendiente de la agenda («📝 Seguimiento»). El pendiente guarda `diarioId`: si ya está ligado a una entrada, la nota va ahí; si no, se crea una entrada nueva con el texto del pendiente como asunto y se liga. API: `SJDiario.seguimiento(id, texto, {pendiente, estado})`, `SJDiario.abrir(id)`.
+
 Vistas: día (abre en hoy, con pendientes de días anteriores) y consulta (búsqueda por alumno, número de control, persona o asunto; rango de fechas; estado). Impresión del día o de la consulta en Word/PDF con membrete. En el expediente, la pestaña Historial muestra las atenciones del alumno (`SJDiario.htmlAlumno`).
 
 ## API interna entre módulos (prototipo)
