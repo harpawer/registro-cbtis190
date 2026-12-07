@@ -32,6 +32,10 @@ Todos llevan `creado`, `creadoPor` (oficina), `actualizado` e `hist` [`{f, quien
 
 Vistas: semana, mes y lista de próximos eventos; filtros por departamento y por turno (un evento «Ambos» aparece en los dos). Cada turno tiene su marca de color (MAT, VES, AMBOS). Los eventos anteriores sin turno se tratan como «Ambos». En el sistema final corresponde a las tablas `evento`, `evento_requerimiento`, `pendiente` y `anotacion` de [esquema_propuesto.sql](esquema_propuesto.sql); el historial pasa a `bitacora`.
 
+### Pendientes que se repiten (agenda, v117)
+
+Documento `agenda/<id>` con `tipo:"recurrente"`: `texto`, `frec` (`diaria` = lunes a viernes, `semanal`, `quincenal`, `mensual`), `dias` (1 = lunes … 6 = sábado; semanal y quincenal), `diaMes` (mensual; si el mes es más corto, toca el último día), `desde` (AAAA-MM-DD; la quincena se cuenta desde esa semana), `turno`, `depto`, `activo` (pausa), `hechos` (mapa fecha → `{f, quien}`; se conservan 120 días) y `hist`. Las fechas que tocan no se guardan: se calculan al pintar (`tocaEn`, `fechasDe` en `js/agenda.js`). En «Pendientes» se muestra cada fecha de los últimos 14 días que aún no está en `hechos`; palomearla solo marca esa fecha.
+
 ## Bitácora del día (jefatura)
 
 `js/bitacora-diaria.js`, menú Servicios Escolares › **Bitácora del día** (`data-v="diario"`). Solo la usa la Jefatura de Servicios Escolares (decisión de Yere, 2026-12-04); la colección `diario` no tiene regla de acceso, así que solo la cuenta administradora lee y escribe.

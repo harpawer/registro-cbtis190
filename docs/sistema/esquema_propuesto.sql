@@ -212,6 +212,12 @@ CREATE TABLE evento (
 CREATE TABLE evento_requerimiento (id bigserial PRIMARY KEY, evento_id uuid REFERENCES evento(id) ON DELETE CASCADE, orden smallint, descripcion text NOT NULL, listo boolean DEFAULT false);
 CREATE TABLE pendiente (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), texto text NOT NULL, fecha_limite date, departamento text NOT NULL, turno text NOT NULL DEFAULT 'AMBOS', hecho boolean DEFAULT false, creado_por uuid REFERENCES usuario(id), creado timestamptz DEFAULT now(), actualizado timestamptz DEFAULT now());
 CREATE TABLE evento_responsable (evento_id uuid REFERENCES evento(id) ON DELETE CASCADE, tipo text NOT NULL CHECK (tipo IN ('DEPARTAMENTO','DOCENTE','OTRO')), nombre text NOT NULL, PRIMARY KEY (evento_id, nombre));
+CREATE TABLE pendiente_recurrente (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), texto text NOT NULL,
+  frecuencia text NOT NULL CHECK (frecuencia IN ('diaria','semanal','quincenal','mensual')), dias_semana smallint[], dia_mes smallint CHECK (dia_mes BETWEEN 1 AND 31),
+  desde date NOT NULL, turno text, departamento text NOT NULL, activo boolean NOT NULL DEFAULT true,
+  creado_por uuid REFERENCES usuario(id), creado timestamptz DEFAULT now(), actualizado timestamptz DEFAULT now());
+CREATE TABLE pendiente_recurrente_hecho (recurrente_id uuid REFERENCES pendiente_recurrente(id) ON DELETE CASCADE, fecha date NOT NULL,
+  hecho_por uuid REFERENCES usuario(id), hecho timestamptz DEFAULT now(), PRIMARY KEY (recurrente_id, fecha));
 CREATE TABLE bitacora_diaria (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), fecha date NOT NULL, hora time,
   quien text CHECK (quien IN ('padre','alumno','docente','directivo','personal','externo')), medio text, persona text, parentesco text,
   alumno_control text, alumno_nombre text, asunto text NOT NULL, detalle text, acuerdos text,
