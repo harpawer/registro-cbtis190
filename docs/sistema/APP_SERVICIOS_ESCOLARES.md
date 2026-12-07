@@ -54,6 +54,8 @@ Documento `agenda/<id>` con `tipo:"recurrente"`: `texto`, `frec` (`diaria` = lun
 
 Seguimiento (v118): cada entrada guarda `seg: [{id, fecha, hora, t, quien, pendiente}]`, notas con fecha y hora automáticas. Se agregan desde la bitácora («+ Seguimiento», que también puede cambiar el `estado`) o desde un pendiente de la agenda («📝 Seguimiento»). El pendiente guarda `diarioId`: si ya está ligado a una entrada, la nota va ahí; si no, se crea una entrada nueva con el texto del pendiente como asunto y se liga. API: `SJDiario.seguimiento(id, texto, {pendiente, estado})`, `SJDiario.abrir(id)`.
 
+Pendiente rápido ligado al caso (v119): la barra «⚡ Pendiente rápido» tiene «Ligar al caso». Por omisión elige la atención que se está capturando, la abierta o la guardada hace menos de 1 h. Si la atención aún no se guarda, el pendiente queda en espera (`UI.cola`) y se crea al guardarla. El pendiente se crea con `diarioId`, el nombre y grupo del alumno en el texto y el turno del alumno.
+
 Vistas: día (abre en hoy, con pendientes de días anteriores) y consulta (búsqueda por alumno, número de control, persona o asunto; rango de fechas; estado). Impresión del día o de la consulta en Word/PDF con membrete. En el expediente, la pestaña Historial muestra las atenciones del alumno (`SJDiario.htmlAlumno`).
 
 ## API interna entre módulos (prototipo)
