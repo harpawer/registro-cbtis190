@@ -87,6 +87,33 @@ Compartir el detalle después (v122): la bitácora marca cada canalización «co
 
 Correcciones de lo ya canalizado (v123): una canalización es una copia; al editar la atención en la bitácora, `SJCanal.actualizar(id, {asunto, detalle, indicacion})` actualiza el asunto y, si se había compartido, el detalle. «Editar indicación» corrige la indicación y lo anota en el seguimiento. El documento guarda `editado` (fecha) y el área ve «La jefatura lo actualizó el …».
 
+## Aviso semanal de citas sin avisar (v124)
+
+`js/avisos-semana.js` (`window.SJAvisosSemana`) pone en Inicio la tarjeta «Avisos de citas de la semana» para el rol `psico` y, plegable, para la jefatura.
+- Revisa las citas `Programada`/`Confirmada` de lunes a viernes, desde hoy (sábado y domingo cuentan como la semana siguiente). El viernes muestra también la semana siguiente.
+- Una cita está avisada con las mismas reglas de «Avisos a alumnos» (`estadoAviso` en `sistema.js`: `Aviso_Medio` de la hoja, colección `avisos_psico`, correos automáticos).
+- «Avisar ahora» abre Psicopedagógico › Avisos a alumnos filtrado a esa semana y a «Por avisar» (`SJPsi.semana(off)`). Esa pestaña tiene además los botones «Esta semana» y «Semana siguiente» y ahora también la ve el rol `psico`.
+- API nueva en `window.SJPsi`: `sinAviso(off)`, `semana(off)`, `enlazado()`, `cargar()`, `estado()`. No guarda nada.
+
+## Bitácora de Orientación (v125)
+
+`js/bitacora-orientacion.js` (`window.SJBitOr`) sustituye la pestaña «Bitácora de contacto» de Orientación por «Bitácora de Orientación» y agrega botones a «Mi seguimiento». Usa la colección `bitacora` (la misma de los contactos con la familia) con el campo `tipo`:
+
+| tipo | Campos | Dónde aparece |
+|---|---|---|
+| `contacto` (o sin tipo, registros anteriores) | medio, persona, resultado, motivo, notas, `intento` (anotado al tocar Llamar/WhatsApp), `telefono`, `casoId` | Historial y Reportes del expediente, bitácora de contacto |
+| `emergente` | asunto (qué pasó), notas (qué se hizo) | Historial y Reportes (categoría «Casos emergentes») |
+| `accion` | medio, persona (el alumno u otra persona que no es de la familia), resultado, notas | Historial y Reportes («Acciones de Orientación») |
+| `pendiente` | notas, `limite`, `hecho {fecha,hora,por,nota}`, `casoId` opcional | «Mis pendientes», Historial cuando es de un alumno |
+
+Todos llevan control, alumno, fecha, hora, `por` y `creado`; las correcciones guardan `editado` y `hist[]` con el texto anterior.
+- Tarjeta de contacto: toma `expedientes/<control>.tutores[0..2]` (tutor principal, tutor secundario y contacto adicional autorizado para recoger = `CONTACTO_EMERG_1..3`) con todos sus teléfonos; si no hay, usa la colección `contactos` de Orientación. Cada «Llamar» o «WhatsApp» crea un registro `contacto` con `intento:true` y resultado vacío, y la orientadora marca «Contestó», «No contestó» o «Acordó que viene». Tras «No contestó» se resalta el siguiente contacto. Nunca muestra datos de salud.
+- Caso emergente: el id del caso se genera al abrir el formulario, así que las llamadas hechas antes de guardar quedan ligadas por `casoId`.
+- Vista por día, semana o todo; filtros por tipo y alumno; Word del periodo (`SJWord.word`) y Excel de todo. Solo la jefatura borra.
+- «Mi seguimiento»: botones «Caso emergente», «Acción o contacto con padres», «Anotar pendiente»; lista «Mis pendientes» con «✓ Hecho»; la caja de canalizaciones se titula «Pendientes - Canalizado por Servicios Escolares» (pedido de la jefatura).
+
+Tabla sugerida: `orientacion_registro` en `esquema_propuesto.sql`.
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:

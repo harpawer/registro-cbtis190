@@ -216,6 +216,21 @@ CREATE TABLE bitacora (
   accion text NOT NULL, antes jsonb, despues jsonb, creado timestamptz DEFAULT now()
 );
 
+-- ───────── Bitácora de Orientación (v125) ─────────
+CREATE TABLE orientacion_registro (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tipo text NOT NULL CHECK (tipo IN ('CONTACTO','EMERGENTE','ACCION','PENDIENTE')),
+  alumno_control text, alumno_nombre text,            -- opcional en PENDIENTE
+  fecha date NOT NULL, hora time,
+  caso_id uuid REFERENCES orientacion_registro(id),   -- contactos y pendientes de un caso emergente
+  asunto text, notas text,
+  medio text, persona text, telefono text, resultado text, intento boolean DEFAULT false,
+  limite date, hecho_fecha date, hecho_hora time, hecho_nota text, hecho_por uuid REFERENCES usuario(id),
+  registro_por uuid REFERENCES usuario(id), creado timestamptz DEFAULT now(), editado timestamptz
+);
+CREATE INDEX orientacion_registro_alumno ON orientacion_registro(alumno_control, fecha);
+CREATE INDEX orientacion_registro_pend ON orientacion_registro(tipo) WHERE tipo='PENDIENTE' AND hecho_fecha IS NULL;
+
 -- ───────── Agenda de eventos (Servicios Escolares y Vinculación) ─────────
 CREATE TABLE area_plantel (id serial PRIMARY KEY, nombre text UNIQUE NOT NULL, activo boolean DEFAULT true);
 CREATE TABLE evento (
