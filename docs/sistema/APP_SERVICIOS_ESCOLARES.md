@@ -85,6 +85,8 @@ Pantalla sencilla en Inicio para la orientadora (rol `orientacion`; la jefatura 
 
 Compartir el detalle después (v122): la bitácora marca cada canalización «con detalle» o «sin detalle» y ofrece «Compartir el detalle» (`SJCanal.compartirDetalle(id, texto)`, con confirmación que muestra el texto).
 
+Correcciones de lo ya canalizado (v123): una canalización es una copia; al editar la atención en la bitácora, `SJCanal.actualizar(id, {asunto, detalle, indicacion})` actualiza el asunto y, si se había compartido, el detalle. «Editar indicación» corrige la indicación y lo anota en el seguimiento. El documento guarda `editado` (fecha) y el área ve «La jefatura lo actualizó el …».
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
