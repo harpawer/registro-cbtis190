@@ -75,6 +75,16 @@ API nueva: `SJControl.calcular(ce, alumno)`, `SJControl.asignaturas(semestre)`, 
 
 En el sistema final: tabla `materia_adeudada` (ver `esquema_propuesto.sql`) y `alumno.materias_adeudadas` como vista calculada, no como número capturado.
 
+## «Mi seguimiento» para Orientación Educativa (v122)
+
+Pantalla sencilla en Inicio para la orientadora (rol `orientacion`; la jefatura la ve plegable como «Vista de la orientadora»), en `js/mi-seguimiento.js` (`window.SJSeg`). Pensada para personal con poca experiencia tecnológica: letra y botones grandes, todo en una pantalla.
+- Arriba, canalizaciones abiertas para Orientación (sustituye para ese rol a la caja «Canalizados por la jefatura»): «Ya lo vi» (estado `recibido`) y «Anotar lo que hice».
+- Buscador del padrón (nombre o número de control, resultados mientras escribe) y lista «Alumnos con reportes esta semana» (colección `incidencias`, tipos `reporte*`/`suspension`, últimos 7 días, incluye reportes grupales).
+- Hoja del alumno: tutores y teléfonos del expediente (enlaces `tel:`), reportes (`SJOrient.datosAlumno`, categorías rep/san/cas/aca), canalizaciones del alumno y contactos con la familia.
+- Anotar en 4 pasos (medio, con quién, qué pasó, cómo quedó) con fecha y hora automáticas. Se guarda con `SJOrient.registrarBit` en la colección `bitacora` (la misma del expediente). Si viene de una canalización, además `SJCanal.responder` (estado `en_atencion` o `atendido` con la casilla «Ya quedó atendido»).
+
+Compartir el detalle después (v122): la bitácora marca cada canalización «con detalle» o «sin detalle» y ofrece «Compartir el detalle» (`SJCanal.compartirDetalle(id, texto)`, con confirmación que muestra el texto).
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
