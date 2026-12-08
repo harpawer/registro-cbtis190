@@ -114,6 +114,20 @@ Todos llevan control, alumno, fecha, hora, `por` y `creado`; las correcciones gu
 
 Tabla sugerida: `orientacion_registro` en `esquema_propuesto.sql`.
 
+## Inicio de la orientadora: Hoy, calendario y citas con padres (v126)
+
+`js/mi-seguimiento.js` se rehízo como la pantalla de trabajo de Orientación (la jefatura la ve plegable):
+- «+ Agregar» (cita con padres, pendiente, caso emergente, acción o contacto) y «Caso emergente» directo. Un solo formulario (`SJBitOr.abrirForm(tipo, {ctx, control, motivo, origen, fecha})`) que llega prellenado desde una canalización, un reporte o la hoja del alumno; día y hora con botones rápidos.
+- «Hoy»: citas del día y citas pasadas sin resultado («Asistió», «No asistió», «Reprogramar»), pendientes vencidos o de hoy y casos nuevos canalizados.
+- Calendario semana/mes (lunes a sábado) con citas (morado) y pendientes con fecha; «+» en cada día agenda ese día.
+- Canalizaciones: al mostrarse a la orientadora pasan a `recibido`; al agendar o anotar desde ellas se llama `SJCanal.responder(id, texto, "en_atencion"|"atendido")` con el resumen (p. ej. «Cita agendada con … el …»).
+
+Nuevo tipo en la colección `bitacora`: `cita` {control, alumno, fecha (día de la cita), hora, persona, motivo, estado: programada | asistio | no_asistio | reprogramada | cancelada, origen {tipo: canal|reporte|cita, id}, agendada, resuelta, reprogramadaA}. `SJBitOr.citaResultado(id, estado)` actualiza la cita y, si asistió o no, crea un registro `contacto` (medio «Cita en el plantel», `casoId` = id de la cita) para la bitácora de contacto. `SJBitOr.reprogramar(id)` abre una cita nueva y marca la anterior `reprogramada`.
+
+Agenda de la jefatura (`js/agenda.js`): casilla «Citas de Orientación» (solo rol `jefa`, preferencia en `localStorage sj_ag_or`) que dibuja las citas de Orientación en semana y mes; un clic abre el expediente. Vinculación no las ve.
+
+Tabla sugerida: `orientacion_registro` con `tipo='CITA'`, `estado_cita`, `origen_tipo`, `origen_id`.
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
