@@ -128,6 +128,17 @@ Agenda de la jefatura (`js/agenda.js`): casilla «Citas de Orientación» (solo 
 
 Tabla sugerida: `orientacion_registro` con `tipo='CITA'`, `estado_cita`, `origen_tipo`, `origen_id`.
 
+## Recordatorios de la orientadora (v127)
+
+Caja «🔔 Recordatorios» en Mi seguimiento (`js/mi-seguimiento.js`), para anotar rápido algo que hacer y cuándo.
+
+- Se guardan en la colección `bitacora` con `tipo: "recordatorio"`: `notas` (texto libre), `limite` (fecha AAAA-MM-DD), `hecho` (`{fecha,hora,por}` o vacío) y `control` vacío. **No** van al expediente ni al Historial del alumno.
+- Captura: un campo de texto (Enter o «Guardar»), chips de día (por defecto el siguiente día hábil, sin domingo) y un selector de fecha.
+- Vista: «Para mañana» (o «Para el lunes» en sábado), los de hoy y los vencidos sin hacer aparecen en «Hoy», y «Ver todos mis recordatorios» los agrupa (pasados sin hacer, por día, ya hechos). Cada uno se marca hecho o se borra.
+- También salen en el calendario semana/mes con el chip 🔔.
+- API: `SJBitOr.recordatorios()`, `nuevoRec(texto,limite)`, `marcarRec(id,bool)`, `borrarRec(id)`.
+- Sin cambios de permisos.
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
