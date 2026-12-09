@@ -139,6 +139,12 @@ Caja «🔔 Recordatorios» en Mi seguimiento (`js/mi-seguimiento.js`), para ano
 - API: `SJBitOr.recordatorios()`, `nuevoRec(texto,limite)`, `marcarRec(id,bool)`, `borrarRec(id)`.
 - Sin cambios de permisos.
 
+## Correcciones de Orientación (v129 y v131)
+
+- **v129:** Mi seguimiento y la Bitácora de Orientación no se vuelven a dibujar mientras haya un campo de texto enfocado, aunque esté vacío. Antes, en el celular, el teclado se cerraba cuando llegaba un cambio de la base. El repintado pendiente se hace al salir del campo (`focusout`).
+- **v131, editar registros:** `SJBitOr.editar(id, ctx)` abre el mismo formulario con `F.editId`. Al guardar se actualizan solo los campos del tipo (cita: fecha, hora, persona, motivo; pendiente: notas, límite; emergente: asunto, notas; acción o contacto: medio, persona, resultado, notas) y se agregan `editado` y `hist[] = {f, por, antes:{campo: valor anterior}}`. Si cambia el día o la hora de una cita que viene de una canalización, se responde en la canalización «Cita cambiada al …». Los recordatorios se editan con `SJBitOr.editarRec(id, texto, limite)`.
+- **v131, alumno al agendar:** si el texto del buscador coincide con un solo alumno, se elige solo; si coincide con varios, se pide tocarlo en la lista. «Elegir otro alumno» guarda el alumno anterior y lo restaura si no se elige a otro. Los formularios que vienen de una canalización conservan el número de control aunque el padrón aún no haya cargado, y la lista se actualiza cuando termina de cargar.
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
