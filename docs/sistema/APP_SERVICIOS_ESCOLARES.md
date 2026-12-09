@@ -153,6 +153,12 @@ Caja «🔔 Recordatorios» en Mi seguimiento (`js/mi-seguimiento.js`), para ano
 - **Lista de docentes:** `SJBitOr.docentesDe(control)` muestra primero los docentes del grupo del alumno (listas por grupo, `buscarGrupoSJ` + `GRUPOS`, con su asignatura) y después el resto.
 - El docente no recibe aviso automático. En el sistema final conviene una tabla `docente` y que la cita se ligue a ella.
 
+## Citas de Orientación para Servicios Escolares (v133)
+
+- En el formulario de cita de Orientación, «¿La cita es con…?» tiene tres opciones: Orientación, Servicios Escolares (`con:"se"`) y Un docente.
+- La agenda de Inicio de la jefatura muestra siempre las citas `con:"se"` en azul, aunque la casilla «Citas de Orientación» esté apagada. Al tocar una se abre un panel con tres botones: «Atender y anotar en mi bitácora», «No asistió» y «Ver expediente». Vinculación no ve estas citas.
+- «Atender» llama a `SJDiario.desdeCita(cita)`, que abre la Bitácora del día con el formulario ya lleno (fecha, hora, alumno, persona, parentesco y asunto «Cita agendada por Orientación: …»). Al guardar, la entrada de `diario` lleva `citaOrientacion` y se llama a `SJBitOr.atendidaSE(id, diarioId)`, que pone `diarioSE` en la cita y la marca como «asistió». Eso también crea el contacto «Acudió al plantel» en la bitácora de Orientación.
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
