@@ -189,6 +189,7 @@ Caja «🔔 Recordatorios» en Mi seguimiento (`js/mi-seguimiento.js`), para ano
 - Formatos definidos por la jefatura: «PASE DE SALIDA INDIVIDUAL» (datos del estudiante, motivo y destino, padre/madre/tutor legal con identificación y casilla de presencia, autorización y control, deslinde) y «PASE DE SALIDA GRUPAL» (datos del grupo, docente ausente con casilla, autorización y control, deslinde, referencia a la lista de asistencia). Si el pase grupal no es por ausencia del docente, la sección 2 es «Motivo de la salida» y el deslinde menciona ese motivo.
 - Campos nuevos en `pases`: `regreso`, `sinRegreso`, `destino`, `tutor{nombre,parentesco,tel,idTipo,idNum,presente}`, `aula`, `horario`, `motivoAusencia`, `area` («Servicios Escolares» u «Orientación Educativa», según quien emite).
 - Lo que no se captura queda como línea para llenarse a mano (firmas de Dirección, Prefectura, Servicios Docentes, hora verificada).
+- v138: el recuadro de la leyenda se titula «NOTA IMPORTANTE». En el pase grupal, «Área que autoriza» incluye Servicios Docentes (marcada cuando faltó el docente) y «Persona que revisa y expide el pase» es Servicios Escolares (nombre y cargo de `cfgT`); el último recuadro es «Registro administrativo».
 
 ## API interna entre módulos (prototipo)
 
