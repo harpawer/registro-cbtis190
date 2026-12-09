@@ -183,6 +183,13 @@ Caja «🔔 Recordatorios» en Mi seguimiento (`js/mi-seguimiento.js`), para ano
 - Word con membrete (`SJWord.word`): individual con dos tantos y firmas del tutor, Orientación y Servicios Escolares; grupal con lista de alumnos. Bitácora de salida en Word y Excel (una fila por alumno).
 - Expediente › Historial: «Salidas anticipadas» (`SJPases.htmlAlumno`, insertado por `SJBitOr.htmlAlumno`).
 
+## Pases de salida en PDF con vista previa (v137)
+
+- `js/pases-pdf.js` (`window.SJPasesPDF`: `vista(p,x,acciones)`, `descargar(p,x)`): dibuja cada pase una sola vez y lo manda a un `<canvas>` (vista previa) o a jsPDF (PDF carta vertical, márgenes de 1.5 cm, Helvetica, una página). El pase grupal agrega una hoja anexa con la lista de estudiantes que salen.
+- Formatos definidos por la jefatura: «PASE DE SALIDA INDIVIDUAL» (datos del estudiante, motivo y destino, padre/madre/tutor legal con identificación y casilla de presencia, autorización y control, deslinde) y «PASE DE SALIDA GRUPAL» (datos del grupo, docente ausente con casilla, autorización y control, deslinde, referencia a la lista de asistencia). Si el pase grupal no es por ausencia del docente, la sección 2 es «Motivo de la salida» y el deslinde menciona ese motivo.
+- Campos nuevos en `pases`: `regreso`, `sinRegreso`, `destino`, `tutor{nombre,parentesco,tel,idTipo,idNum,presente}`, `aula`, `horario`, `motivoAusencia`, `area` («Servicios Escolares» u «Orientación Educativa», según quien emite).
+- Lo que no se captura queda como línea para llenarse a mano (firmas de Dirección, Prefectura, Servicios Docentes, hora verificada).
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
