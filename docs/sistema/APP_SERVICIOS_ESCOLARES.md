@@ -165,6 +165,13 @@ Caja «🔔 Recordatorios» en Mi seguimiento (`js/mi-seguimiento.js`), para ano
 - Las anotaciones anteriores a este cambio que no tienen `diarioId` (y no son de Vinculación) se pasan una sola vez, con la fecha y hora de su creación.
 - En la bitácora aparecen como «📝 Anotación», se cuentan aparte de las atenciones y salen al imprimir. Las anotaciones de Vinculación no se pasan a la bitácora.
 
+## Materias adeudadas en vivo desde el expediente (v135)
+
+- La única fuente de las materias adeudadas es `expedientes/<control>.ce.adeudadas` (pestaña «Estatus académico» del expediente).
+- `SJControl.adeudoVivo(control)` devuelve `{n, lista, total}` con las materias no acreditadas, o `null` si el expediente aún no tiene materias capturadas (entonces se usa lo que ya tenía el registro, como antes). `SJControl.on(f)` avisa cuando cambian los expedientes.
+- Regularización / «Por formalizar»: en los casos abiertos, `pend.adeudo` se calcula en memoria con la lista viva; si ya no quedan pendientes se marca como resuelto. En el formulario el texto y la casilla de entregado quedan bloqueados con la nota «📘 Se toma del expediente». Los casos cerrados conservan lo guardado.
+- Trámites de Control Escolar: en los trámites abiertos, «Materias adeudadas (núm.)» se lee del expediente (solo lectura), se guarda ese número al guardar y se usa en el Excel del libro. Los trámites resueltos o denegados conservan su número.
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
