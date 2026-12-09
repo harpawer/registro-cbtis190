@@ -172,6 +172,17 @@ Caja «🔔 Recordatorios» en Mi seguimiento (`js/mi-seguimiento.js`), para ano
 - Regularización / «Por formalizar»: en los casos abiertos, `pend.adeudo` se calcula en memoria con la lista viva; si ya no quedan pendientes se marca como resuelto. En el formulario el texto y la casilla de entregado quedan bloqueados con la nota «📘 Se toma del expediente». Los casos cerrados conservan lo guardado.
 - Trámites de Control Escolar: en los trámites abiertos, «Materias adeudadas (núm.)» se lee del expediente (solo lectura), se guarda ese número al guardar y se usa en el Excel del libro. Los trámites resueltos o denegados conservan su número.
 
+## Pases de salida anticipada (v136)
+
+- Módulo `js/pases-salida.js` (vista `pases`, `window.SJPases`). Lo usan la jefatura y Orientación Educativa (`OFICINAS.orientacion.v` incluye `pases`).
+- Colección `pases` (regla db `interact/interact`): `{tipo: "individual"|"grupal", origen: "sistema"|"papel", folio (consecutivo por año, solo sistema), folioPapel, fecha, hora, turno, control, nombre, grupo{semestre,letra,especialidad,turno}, motivo, docente, asignatura, recoge{nombre,parentesco,tel}, alumnos[{control,nombre}], obs, estado ("" o "anulado"), anulado{f,motivo,of}, creado, por, editado, hist[{f,t,of}]}`.
+- Folio impreso: `PS-V-001-2026` (V/M por turno). Los pases capturados de papel conservan su folio («Papel 0153»).
+- Razones: sugeridas fijas por tipo y, además, las que se escriben en pases anteriores (ordenadas por uso). No hay catálogo aparte.
+- «El docente no asistió / no dará la clase» (grupal) pide docente y materia: primero los docentes del grupo (colección `grupos`, `buscarGrupoSJ`), luego todos; materias del grupo y de `HORARIOS_SJ`.
+- Pase individual: quien recoge se elige de `expedientes/<control>.tutores`; aviso si la persona no es tutor o contacto autorizado.
+- Word con membrete (`SJWord.word`): individual con dos tantos y firmas del tutor, Orientación y Servicios Escolares; grupal con lista de alumnos. Bitácora de salida en Word y Excel (una fila por alumno).
+- Expediente › Historial: «Salidas anticipadas» (`SJPases.htmlAlumno`, insertado por `SJBitOr.htmlAlumno`).
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
