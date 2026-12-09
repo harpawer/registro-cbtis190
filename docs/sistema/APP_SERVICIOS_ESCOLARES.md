@@ -159,6 +159,12 @@ Caja «🔔 Recordatorios» en Mi seguimiento (`js/mi-seguimiento.js`), para ano
 - La agenda de Inicio de la jefatura muestra siempre las citas `con:"se"` en azul, aunque la casilla «Citas de Orientación» esté apagada. Al tocar una se abre un panel con tres botones: «Atender y anotar en mi bitácora», «No asistió» y «Ver expediente». Vinculación no ve estas citas.
 - «Atender» llama a `SJDiario.desdeCita(cita)`, que abre la Bitácora del día con el formulario ya lleno (fecha, hora, alumno, persona, parentesco y asunto «Cita agendada por Orientación: …»). Al guardar, la entrada de `diario` lleva `citaOrientacion` y se llama a `SJBitOr.atendidaSE(id, diarioId)`, que pone `diarioSE` en la cita y la marca como «asistió». Eso también crea el contacto «Acudió al plantel» en la bitácora de Orientación.
 
+## Anotaciones del Inicio en la Bitácora del día (v134)
+
+- Cuando la jefatura guarda una anotación (`agenda`, tipo `nota`), se crea también una entrada en `diario` con `nota:true`, `notaId`, la fecha y hora de ese momento y `asunto` con el texto. La nota guarda el `diarioId` de esa entrada. Si se edita la nota, se actualiza la entrada de la bitácora y queda en su historial. Si se borra la nota, la entrada se queda en la bitácora.
+- Las anotaciones anteriores a este cambio que no tienen `diarioId` (y no son de Vinculación) se pasan una sola vez, con la fecha y hora de su creación.
+- En la bitácora aparecen como «📝 Anotación», se cuentan aparte de las atenciones y salen al imprimir. Las anotaciones de Vinculación no se pasan a la bitácora.
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
