@@ -219,7 +219,7 @@ CREATE TABLE bitacora (
 -- ───────── Bitácora de Orientación (v125) ─────────
 CREATE TABLE orientacion_registro (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tipo text NOT NULL CHECK (tipo IN ('CONTACTO','EMERGENTE','ACCION','PENDIENTE','CITA','RECORDATORIO')),
+  tipo text NOT NULL CHECK (tipo IN ('CONTACTO','EMERGENTE','ACCION','PENDIENTE','CITA','RECORDATORIO','ATENCION')),
   estado_cita text CHECK (estado_cita IN ('PROGRAMADA','ASISTIO','NO_ASISTIO','REPROGRAMADA','CANCELADA')), -- solo CITA (fecha/hora = de la cita)
   origen_tipo text, origen_id text,                    -- CANALIZACION | REPORTE | CITA (reprogramación)
   alumno_control text, alumno_nombre text,            -- opcional en PENDIENTE

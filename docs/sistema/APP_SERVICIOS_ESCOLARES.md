@@ -145,6 +145,14 @@ Caja «🔔 Recordatorios» en Mi seguimiento (`js/mi-seguimiento.js`), para ano
 - **v131, editar registros:** `SJBitOr.editar(id, ctx)` abre el mismo formulario con `F.editId`. Al guardar se actualizan solo los campos del tipo (cita: fecha, hora, persona, motivo; pendiente: notas, límite; emergente: asunto, notas; acción o contacto: medio, persona, resultado, notas) y se agregan `editado` y `hist[] = {f, por, antes:{campo: valor anterior}}`. Si cambia el día o la hora de una cita que viene de una canalización, se responde en la canalización «Cita cambiada al …». Los recordatorios se editan con `SJBitOr.editarRec(id, texto, limite)`.
 - **v131, alumno al agendar:** si el texto del buscador coincide con un solo alumno, se elige solo; si coincide con varios, se pide tocarlo en la lista. «Elegir otro alumno» guarda el alumno anterior y lo restaura si no se elige a otro. Los formularios que vienen de una canalización conservan el número de control aunque el padrón aún no haya cargado, y la lista se actualiza cuando termina de cargar.
 
+## Bitácora en el Inicio y atención a padres (v132)
+
+- **Pestañas en Mi seguimiento:** «🏠 Mi día» y «📒 Bitácora». La segunda muestra la Bitácora de Orientación completa (`SJBitOr.pintar`) dentro del Inicio. La pestaña elegida se guarda en `localStorage` (`sj_ms_tab`).
+- **Atención a padres:** tipo `atencion` en la colección `bitacora`, con `{medio, persona, asunto (lo que solicitó), notas (lo que se respondió o acordó), control, alumno, fecha, hora}`. Sale en el expediente y en la bitácora.
+- **Cita con docente:** tipo `cita` con `con:"docente"`, `docente`, `asignatura` y `persona` (el padre que viene). Si se agenda desde una atención, lleva `origen {tipo:"atencion", id}`. Se puede crear con el mismo «Guardar» de la atención, desde una atención ya guardada (`SJBitOr.citaDocente(id, ctx)`) o desde el formulario de cita («¿La cita es con Orientación o con un docente?»).
+- **Lista de docentes:** `SJBitOr.docentesDe(control)` muestra primero los docentes del grupo del alumno (listas por grupo, `buscarGrupoSJ` + `GRUPOS`, con su asignatura) y después el resto.
+- El docente no recibe aviso automático. En el sistema final conviene una tabla `docente` y que la cita se ligue a ella.
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
