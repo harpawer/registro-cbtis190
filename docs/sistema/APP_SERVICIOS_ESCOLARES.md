@@ -191,6 +191,22 @@ Caja «🔔 Recordatorios» en Mi seguimiento (`js/mi-seguimiento.js`), para ano
 - Lo que no se captura queda como línea para llenarse a mano (firmas de Dirección, Prefectura, Servicios Docentes, hora verificada).
 - v138: el recuadro de la leyenda se titula «NOTA IMPORTANTE». En el pase grupal, «Área que autoriza» incluye Servicios Docentes (marcada cuando faltó el docente) y «Persona que revisa y expide el pase» es Servicios Escolares (nombre y cargo de `cfgT`); el último recuadro es «Registro administrativo».
 
+### Inicio de Control Escolar y solicitudes de información (v141)
+
+- **«Mi día · Control Escolar»** (`js/mi-dia-control.js`, `SJCtrlDia`, caja `#mc-inicio`). El rol `control` lo ve abierto y la jefatura plegado. Contiene:
+  - **Hoy**: lo urgente o vencido, lo nuevo de la jefatura y los recordatorios del día, más tres tarjetas: casos por formalizar (`SJRegul`), trámites abiertos (`SJControl.tramitesAbiertos()`) y pedidos de la jefatura. Cada tarjeta lleva a su pestaña con `SJControl.irA(sub)`.
+  - **Lo que pide Servicios Escolares**: canalizaciones con `area:"control"`. Se marcan como «Enterado» al verlas.
+  - **Recordatorios**: colección nueva `control_seg` con `{tipo:"recordatorio", notas, limite, hecho:{fecha,quien}|null}` y regla db `interact/interact`.
+  - **Calendario** de semana o mes.
+  - **Buscador de alumno** que abre el expediente.
+- **Solicitudes de información** (`canalizaciones`): campos nuevos `tipo:"pendiente"|"info"` y `pide:[{id,t,hecho,resp,fecha,hora,quien}]`.
+  - El área entrega cada dato por separado con `SJCanal.entregar(id,itemId,texto)`. Esto agrega una respuesta con `item`, que llega a la bitácora de la jefatura como seguimiento.
+  - Cuando todos los datos están entregados, la canalización queda `atendido`.
+  - La interfaz compartida es `SJCanal.pideHtml(c,puedeResp)` y `SJCanal.enlazarPide(raíz,repinta)`. También la usa «Mi seguimiento» de Orientación.
+- **Jefatura**:
+  - En su Inicio, la caja «Lo que pedí a las áreas» tiene «📨 Pedir información a Control Escolar / Orientación». Esto crea la canalización sin una atención en la bitácora (`diarioId` vacío).
+  - En la bitácora, al canalizar, hay un campo nuevo «Información que necesitas» (un dato por renglón).
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
