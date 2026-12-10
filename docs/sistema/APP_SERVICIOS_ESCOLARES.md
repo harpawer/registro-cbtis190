@@ -233,6 +233,12 @@ Caja «🔔 Recordatorios» en Mi seguimiento (`js/mi-seguimiento.js`), para ano
     - `ordenarInicio()` agrupa las vistas de Orientación y Control Escolar en «Cómo lo ven las oficinas».
   - Justificantes: «Elaborado» toma la fecha y hora de `creado`; en los registros sin `creado` usa `fechaEmision`.
 
+### Versión 147: bitácora por estado (2026-12-09)
+
+- **Vista por defecto «Por estado».** Es `UI.modo:"casos"` e incluye todas las fechas en cuatro pestañas: Abiertos (`estado:"pendiente"`; la clave no cambia), Canalizados, Atendidos y Cerrados. El estado `cerrado` es nuevo.
+- **Aviso cuando el área ya atendió.** `porRevisar()` devuelve las atenciones canalizadas cuyas canalizaciones están todas en `atendido`. Se muestran en un aviso verde con los botones Marcar atendido, Cerrar y Ver.
+- **Número en el Inicio.** La tarjeta «Hoy» del Inicio muestra cuántas hay por revisar con `SJDiario.porRevisar()`; al tocarlo, `SJDiario.irRevisar()` lleva al aviso.
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
