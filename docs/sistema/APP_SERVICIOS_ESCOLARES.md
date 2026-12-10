@@ -207,6 +207,32 @@ Caja «🔔 Recordatorios» en Mi seguimiento (`js/mi-seguimiento.js`), para ano
   - En su Inicio, la caja «Lo que pedí a las áreas» tiene «📨 Pedir información a Control Escolar / Orientación». Esto crea la canalización sin una atención en la bitácora (`diarioId` vacío).
   - En la bitácora, al canalizar, hay un campo nuevo «Información que necesitas» (un dato por renglón).
 
+### Versiones 142 a 146 (2026-12-09)
+
+- **v142 y v143 (`js/pases-pdf.js`)**:
+  - En el pase grupal por falta de docente del turno vespertino, autoriza «ELISA DE LEO BAQUERO», Jefa de Servicios Docentes, turno vespertino.
+  - Todos los nombres de firma salen en mayúsculas.
+- **v144**:
+  - Registro de justificantes: marcas `entregado{fecha,quien}` y `archivado{fecha,quien}`. Archivado significa que ya se recabaron las firmas de enterado, y también marca como entregado.
+  - Filtro `#r-seg` y columnas nuevas en el CSV.
+  - En la Bitácora de Orientación, el título «Contacto de tutor».
+- **v145 (canalizar con los datos de la bitácora)**:
+  - `datosCanal(x)` arma el `detalle` con fecha, hora y medio; quién acudió; lo que se trató; y los acuerdos.
+  - Se envía siempre; ya no hay casilla para elegir.
+  - La indicación es solo lo que debe hacer el área.
+  - `sinc()` agrega los datos, una sola vez, a las canalizaciones abiertas que se enviaron sin detalle.
+- **v146 (interfaz de la jefatura)**:
+  - Bitácora:
+    - Tarjetas ordenadas por actividad más reciente (`ultAct`), con filtros por estado.
+    - «Pendiente rápido» plegado.
+    - Detalle en bloques; el seguimiento muestra lo más reciente arriba.
+    - Nueva función `SJDiario.nueva()`.
+  - Inicio (`agenda.js`):
+    - Tarjeta «Hoy» con acciones rápidas, números y la lista del día.
+    - Pendientes y Anotaciones en pestañas, con pendientes ordenados por actividad (`actP`).
+    - `ordenarInicio()` agrupa las vistas de Orientación y Control Escolar en «Cómo lo ven las oficinas».
+  - Justificantes: «Elaborado» toma la fecha y hora de `creado`; en los registros sin `creado` usa `fechaEmision`.
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
