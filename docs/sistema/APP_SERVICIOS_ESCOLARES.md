@@ -239,6 +239,13 @@ Caja «🔔 Recordatorios» en Mi seguimiento (`js/mi-seguimiento.js`), para ano
 - **Aviso cuando el área ya atendió.** `porRevisar()` devuelve las atenciones canalizadas cuyas canalizaciones están todas en `atendido`. Se muestran en un aviso verde con los botones Marcar atendido, Cerrar y Ver.
 - **Número en el Inicio.** La tarjeta «Hoy» del Inicio muestra cuántas hay por revisar con `SJDiario.porRevisar()`; al tocarlo, `SJDiario.irRevisar()` lleva al aviso.
 
+### Versión 148: reingreso y cierre de justificantes «hasta nuevo aviso»
+
+- En el Registro de justificantes, cada justificante abierto («a partir de… hasta nuevo aviso») muestra en la columna Periodo el botón **«📅 Registrar reingreso y cerrar»**.
+- La ventana pide la fecha de reingreso (por defecto hoy) y calcula el último día de inasistencia como el día hábil anterior (se brinca fines de semana y días no laborables); se puede cambiar. Valida que el fin no sea anterior al inicio.
+- Al guardar escribe en `justificantes/<id>`: `fin`, `reincorporacion`, `abierto: false`, `tipoPeriodo: "rango"` y `dias` (días hábiles). Los días dejan de contar.
+- Los cerrados muestran «Reingresó dd/mm»; el total del registro indica cuántos siguen «hasta nuevo aviso».
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
