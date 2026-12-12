@@ -159,6 +159,26 @@ CREATE TABLE alumno (
   estatus text NOT NULL DEFAULT 'ACTIVO' CHECK (estatus IN ('ACTIVO','BAJA_TEMPORAL','BAJA_DEFINITIVA','EGRESADO')),
   materias_adeudadas smallint DEFAULT 0
 );
+-- Materias adeudadas (app v120: expedientes/<control>.ce.adeudadas). Fuente única; alumno.materias_adeudadas se calcula de aquí.
+CREATE TABLE plan_estudios (
+  id serial PRIMARY KEY, nombre text NOT NULL,          -- p. ej. MCCEMS 2023
+  generacion_desde text, generacion_hasta text           -- generaciones a las que aplica
+);
+CREATE TABLE asignatura (
+  id serial PRIMARY KEY, plan_id int REFERENCES plan_estudios(id),
+  semestre smallint NOT NULL CHECK (semestre BETWEEN 1 AND 6), carrera_id smallint REFERENCES carrera(id), -- NULL = tronco común
+  nombre text NOT NULL, UNIQUE (plan_id, semestre, carrera_id, nombre)
+);
+CREATE TABLE materia_adeudada (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  alumno_id uuid NOT NULL REFERENCES alumno(id),
+  asignatura_id int REFERENCES asignatura(id), asignatura_texto text, -- texto mientras no exista el catálogo
+  semestre smallint, periodo_reprobada text,             -- notación SISEEMS, p. ej. 2-2025
+  via text CHECK (via IN ('Pendiente de definir','Examen extraordinario','Curso intersemestral','Recursamiento','Asesorías / regularización')),
+  estado text NOT NULL DEFAULT 'Pendiente' CHECK (estado IN ('Pendiente','En curso','Acreditada','No acreditada')),
+  fecha date, calificacion text,
+  actualizado timestamptz NOT NULL DEFAULT now(), actualizado_por text
+);
 CREATE TABLE inscripcion (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   alumno_id uuid NOT NULL REFERENCES alumno(id),
@@ -189,12 +209,63 @@ CREATE TABLE nota_oficina (
 );
 
 -- ───────── Usuarios y bitácora ─────────
-CREATE TABLE rol (id text PRIMARY KEY);   -- JEFATURA, CONTROL_ESCOLAR, ORIENTACION, PSICOPEDAGOGICO, CONSULTA
+CREATE TABLE rol (id text PRIMARY KEY);   -- JEFATURA, CONTROL_ESCOLAR, ORIENTACION, PSICOPEDAGOGICO, VINCULACION, CONSULTA
 CREATE TABLE usuario (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), correo text UNIQUE NOT NULL, nombre text, rol_id text REFERENCES rol(id), activo boolean DEFAULT true);
 CREATE TABLE bitacora (
   id bigserial PRIMARY KEY, usuario_id uuid REFERENCES usuario(id), tabla text NOT NULL, registro_id text NOT NULL,
   accion text NOT NULL, antes jsonb, despues jsonb, creado timestamptz DEFAULT now()
 );
+
+-- ───────── Bitácora de Orientación (v125) ─────────
+CREATE TABLE orientacion_registro (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tipo text NOT NULL CHECK (tipo IN ('CONTACTO','EMERGENTE','ACCION','PENDIENTE','CITA','RECORDATORIO','ATENCION')),
+  estado_cita text CHECK (estado_cita IN ('PROGRAMADA','ASISTIO','NO_ASISTIO','REPROGRAMADA','CANCELADA')), -- solo CITA (fecha/hora = de la cita)
+  origen_tipo text, origen_id text,                    -- CANALIZACION | REPORTE | CITA (reprogramación)
+  alumno_control text, alumno_nombre text,            -- opcional en PENDIENTE
+  fecha date NOT NULL, hora time,
+  caso_id uuid REFERENCES orientacion_registro(id),   -- contactos y pendientes de un caso emergente
+  asunto text, notas text,
+  medio text, persona text, telefono text, resultado text, intento boolean DEFAULT false,
+  limite date, hecho_fecha date, hecho_hora time, hecho_nota text, hecho_por uuid REFERENCES usuario(id),
+  registro_por uuid REFERENCES usuario(id), creado timestamptz DEFAULT now(), editado timestamptz
+);
+CREATE INDEX orientacion_registro_alumno ON orientacion_registro(alumno_control, fecha);
+CREATE INDEX orientacion_registro_pend ON orientacion_registro(tipo) WHERE tipo='PENDIENTE' AND hecho_fecha IS NULL;
+
+-- ───────── Agenda de eventos (Servicios Escolares y Vinculación) ─────────
+CREATE TABLE area_plantel (id serial PRIMARY KEY, nombre text UNIQUE NOT NULL, activo boolean DEFAULT true);
+CREATE TABLE evento (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), titulo text NOT NULL, fecha date NOT NULL, hora_inicio time, hora_fin time,
+  lugar text, area_id int REFERENCES area_plantel(id), area_texto text, responsable text, -- texto unido; detalle en evento_responsable
+  descripcion text,
+  departamento text NOT NULL CHECK (departamento IN ('SERVICIOS_ESCOLARES','VINCULACION','AMBOS')),
+  turno text NOT NULL DEFAULT 'AMBOS' CHECK (turno IN ('MATUTINO','VESPERTINO','AMBOS')),
+  estado text NOT NULL DEFAULT 'PROGRAMADO' CHECK (estado IN ('PROGRAMADO','HECHO','CANCELADO')),
+  motivo_cancelacion text, hecho_en timestamptz, creado_por uuid REFERENCES usuario(id),
+  creado timestamptz DEFAULT now(), actualizado timestamptz DEFAULT now(),
+  CHECK (hora_fin IS NULL OR hora_inicio IS NULL OR hora_fin >= hora_inicio)
+);
+CREATE TABLE evento_requerimiento (id bigserial PRIMARY KEY, evento_id uuid REFERENCES evento(id) ON DELETE CASCADE, orden smallint, descripcion text NOT NULL, listo boolean DEFAULT false);
+CREATE TABLE pendiente (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), texto text NOT NULL, fecha_limite date, departamento text NOT NULL, turno text NOT NULL DEFAULT 'AMBOS', hecho boolean DEFAULT false, creado_por uuid REFERENCES usuario(id), creado timestamptz DEFAULT now(), actualizado timestamptz DEFAULT now());
+CREATE TABLE evento_responsable (evento_id uuid REFERENCES evento(id) ON DELETE CASCADE, tipo text NOT NULL CHECK (tipo IN ('DEPARTAMENTO','DOCENTE','OTRO')), nombre text NOT NULL, PRIMARY KEY (evento_id, nombre));
+CREATE TABLE pendiente_recurrente (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), texto text NOT NULL,
+  frecuencia text NOT NULL CHECK (frecuencia IN ('diaria','semanal','quincenal','mensual')), dias_semana smallint[], dia_mes smallint CHECK (dia_mes BETWEEN 1 AND 31),
+  desde date NOT NULL, turno text, departamento text NOT NULL, activo boolean NOT NULL DEFAULT true,
+  creado_por uuid REFERENCES usuario(id), creado timestamptz DEFAULT now(), actualizado timestamptz DEFAULT now());
+CREATE TABLE pendiente_recurrente_hecho (recurrente_id uuid REFERENCES pendiente_recurrente(id) ON DELETE CASCADE, fecha date NOT NULL,
+  hecho_por uuid REFERENCES usuario(id), hecho timestamptz DEFAULT now(), PRIMARY KEY (recurrente_id, fecha));
+CREATE TABLE bitacora_diaria (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), fecha date NOT NULL, hora time,
+  quien text CHECK (quien IN ('padre','alumno','docente','directivo','personal','externo')), medio text, persona text, parentesco text,
+  alumno_control text, alumno_nombre text, asunto text NOT NULL, detalle text, acuerdos text,
+  estado text NOT NULL DEFAULT 'atendido' CHECK (estado IN ('atendido','pendiente','canalizado')), canalizado_a text, pendiente_id uuid,
+  creado_por uuid REFERENCES usuario(id), creado timestamptz DEFAULT now(), actualizado timestamptz DEFAULT now());
+CREATE TABLE bitacora_seguimiento (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bitacora_id uuid NOT NULL REFERENCES bitacora_diaria(id) ON DELETE CASCADE,
+  fecha date NOT NULL, hora time, texto text NOT NULL, pendiente_texto text, creado_por uuid REFERENCES usuario(id), creado timestamptz DEFAULT now());
+-- pendiente.bitacora_id uuid REFERENCES bitacora_diaria(id): liga un pendiente de la agenda con su entrada de la bitácora.
+CREATE INDEX bitacora_diaria_fecha ON bitacora_diaria(fecha); CREATE INDEX bitacora_diaria_alumno ON bitacora_diaria(alumno_control);
+CREATE TABLE anotacion (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), texto text NOT NULL, departamento text NOT NULL, creado_por uuid REFERENCES usuario(id), creado timestamptz DEFAULT now(), actualizado timestamptz DEFAULT now());
+CREATE INDEX evento_fecha_idx ON evento (fecha);
 
 -- ───────── Exportación SISEEMS (nuevo ingreso inscrito del periodo) ─────────
 CREATE VIEW v_siseems_nuevo_ingreso AS
