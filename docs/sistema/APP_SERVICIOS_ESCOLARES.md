@@ -246,6 +246,12 @@ Caja «🔔 Recordatorios» en Mi seguimiento (`js/mi-seguimiento.js`), para ano
 - Al guardar escribe en `justificantes/<id>`: `fin`, `reincorporacion`, `abierto: false`, `tipoPeriodo: "rango"` y `dias` (días hábiles). Los días dejan de contar.
 - Los cerrados muestran «Reingresó dd/mm»; el total del registro indica cuántos siguen «hasta nuevo aviso».
 
+### Versión 149: asuntos frecuentes, justificantes «Solo Word» y datos del expediente para Orientación
+
+- **Bitácora del día (jefatura):** bajo el campo Asunto hay botones de asuntos frecuentes. La lista es compartida y vive en `config/asuntos_bitacora` (`{lista:[...], actualizado}`); si no existe, se usan 13 asuntos por defecto. «+ Agregar otro» y «Quitar de la lista» la modifican (escritura de admin). Al tocar un asunto se reemplaza el prefijo del texto y se conserva lo escrito después de «:».
+- **Justificantes por actividad (Responsivas y actividades):** el botón «Solo Word (sin registrar)» no guarda nada en `justificantes`. Al terminar la descarga ofrece «Registrarlo ahora» con los mismos números de circular (sin volver a descargar el Word), para que aparezca en el Registro y se pueda marcar como entregado o archivado.
+- **Expediente:** la pestaña «Datos generales» (`SECC.datos` en `sistema.js`) la editan jefatura, Control Escolar y Orientación. Orientación sigue sin ver teléfono de casa, secundaria y promedio; al guardar se conservan esos campos. El cambio queda en `hist` con el nombre de la oficina.
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
