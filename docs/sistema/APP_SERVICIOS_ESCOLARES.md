@@ -252,6 +252,12 @@ Caja «🔔 Recordatorios» en Mi seguimiento (`js/mi-seguimiento.js`), para ano
 - **Justificantes por actividad (Responsivas y actividades):** el botón «Solo Word (sin registrar)» no guarda nada en `justificantes`. Al terminar la descarga ofrece «Registrarlo ahora» con los mismos números de circular (sin volver a descargar el Word), para que aparezca en el Registro y se pueda marcar como entregado o archivado.
 - **Expediente:** la pestaña «Datos generales» (`SECC.datos` en `sistema.js`) la editan jefatura, Control Escolar y Orientación. Orientación sigue sin ver teléfono de casa, secundaria y promedio; al guardar se conservan esos campos. El cambio queda en `hist` con el nombre de la oficina.
 
+### Versión 150: nombre de los archivos de justificantes
+
+- `nombreArchivo(r)` (`justificantes-nucleo.js`) arma `ALUMNO_FOLIO_FECHA.docx`, por ejemplo `RIOS_MARIO_3APROGTV_2026-12-11.docx`.
+- El folio (`folioGrupo`) junta semestre, grupo, especialidad abreviada (`abrevEsp`) y turno (`TM`/`TV`). La fecha (`fechaElab`) es la fecha local de `creado`; si el justificante todavía no se guarda, se usa la de hoy.
+- Desde el Registro, los de actividad se descargan como `ACTIVIDAD_<folio>_<fecha>.docx` y los psicopedagógicos como `ALUMNO_<folio>_<fecha>.docx`. Los que se hacen por grupo en Responsivas se llaman `JUSTIFICANTES_<actividad>_<fecha>.docx`.
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
