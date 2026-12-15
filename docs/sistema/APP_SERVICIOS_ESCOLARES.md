@@ -278,6 +278,14 @@ Caja «🔔 Recordatorios» en Mi seguimiento (`js/mi-seguimiento.js`), para ano
 - Pestaña «Situación de los alumnos»: regulares, irregulares, repetidores, irregulares sin solicitud y alumnos que no acreditaron, con filtros por turno, semestre y especialidad, y exportación a Excel.
 - El PDF de la solicitud es un formato provisional y usa `window.SJPDFKit` de `pases-pdf.js`. Las solicitudes también aparecen en el Historial del expediente.
 
+## Catálogo de materias de SISEEMS (v152)
+
+- `js/materias-siseems.js` define `window.MATERIAS_SISEEMS` y `window.SJMaterias`. Tiene solo los **nombres de asignaturas** tal como aparecen en SISEEMS: tronco común y materias por especialidad (claves ENF, RRHH, CONT, PROG, CIA, IA, CISE, OFI). Se sacaron del reporte «detalle de calificaciones» del periodo SEMESTRAL 1 - 2026 y no contienen datos de alumnos. Por ahora cubre 1º, 3º y 5º semestre; 2º, 4º y 6º se agregan con el reporte del periodo febrero–julio.
+- API: `SJMaterias.de(sem, especialidad)` (tronco común primero, luego módulos), `hay(sem)`, `todas(sem)`, `sems()`, `espKey(esp)`.
+- La usan la «Nueva solicitud» de regularización (semestre + materia, con «Otra (escribir)»), Control Escolar › Estatus académico y la pestaña «Estatus académico» del expediente (`catAsig` en `sistema.js`). En semestres sin catálogo se sigue escribiendo a mano.
+- Los nombres del catálogo se guardan **sin pasarlos a mayúsculas**. Las importaciones de adeudos usan el nombre del catálogo cuando coincide (`canonMat` en `control-escolar.js`); los nombres escritos a mano siguen en mayúsculas.
+- `guardarCE` actualiza la copia vigente del expediente en memoria, para que varias regularizaciones seguidas (autorizar una solicitud con varias materias) no se pisen.
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
