@@ -300,6 +300,14 @@ Caja «🔔 Recordatorios» en Mi seguimiento (`js/mi-seguimiento.js`), para ano
 - **Resultado «No entregó (trabajos o evidencias)»:** se agregó a los resultados. En el expediente, «No se presentó» y «No entregó» quedan como «No acreditada».
 - **Pestaña «⚠️ Seguimiento»:** junta los casos con resultado «No se presentó» o «No entregó» y las materias programadas cuya fecha ya pasó sin resultado. En cada caso se ve si pagó y con qué recibo. El estado del seguimiento se guarda en `materias[].segEstado`: Sin contactar, Contactado, Se comprometió a regularizar, Nueva solicitud o Cerrado. Las notas van en `seg[]` con `mat` = id de la materia. Se puede exportar en Excel.
 
+## Solicitudes de regularización: calificación y pago en banco (v156)
+
+- **Captura del resultado.** Para cada materia se elige una opción:
+  - «Calificación numérica»: número entero del 5 al 10. Con 6 o más el resultado es `acreditada`; con 5, `no_acreditada`.
+  - «Acreditada» o «No acreditada» sin calificación.
+  - «No se presentó» o «No entregó».
+- **Pago.** La escuela no recibe pagos: se pagan en el banco a la SEP. El campo `req.recibo` guarda el número de operación o la referencia del voucher.
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
