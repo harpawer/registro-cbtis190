@@ -286,6 +286,12 @@ Caja «🔔 Recordatorios» en Mi seguimiento (`js/mi-seguimiento.js`), para ano
 - Los nombres del catálogo se guardan **sin pasarlos a mayúsculas**. Las importaciones de adeudos usan el nombre del catálogo cuando coincide (`canonMat` en `control-escolar.js`); los nombres escritos a mano siguen en mayúsculas.
 - `guardarCE` actualiza la copia vigente del expediente en memoria, para que varias regularizaciones seguidas (autorizar una solicitud con varias materias) no se pisen.
 
+## Solicitudes de regularización: las hace el alumno (v153)
+
+- Quien solicita es el **alumno**. No se piden datos ni firma del padre, madre o tutor. Solo se captura un teléfono de contacto del alumno, que es opcional.
+- `solicitante` guarda `{nombre: nombre del alumno, parentesco: "ALUMNO(A)", tel}`. Los requisitos (`req`) son `pago`, `recibo` e `ident`.
+- El PDF lleva la sección «4. Contacto del alumno(a)» y tres firmas: Solicita (alumno), Recibe (Servicios Escolares) y Autoriza (Control Escolar).
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
