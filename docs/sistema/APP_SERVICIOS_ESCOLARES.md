@@ -292,6 +292,14 @@ Caja «🔔 Recordatorios» en Mi seguimiento (`js/mi-seguimiento.js`), para ano
 - `solicitante` guarda `{nombre: nombre del alumno, parentesco: "ALUMNO(A)", tel}`. Los requisitos (`req`) son `pago`, `recibo` e `ident`.
 - El PDF lleva la sección «4. Contacto del alumno(a)» y tres firmas: Solicita (alumno), Recibe (Servicios Escolares) y Autoriza (Control Escolar).
 
+## Solicitudes de regularización: recibe, comprobante y seguimiento (v154)
+
+- **Recibe:** la jefa de Servicios Escolares del turno. El nombre sale de `config/ajustes` (`firmante` o `firmanteM`, los mismos de los justificantes) y se guarda en `recibe{turno,nombre,cargo}`. Por defecto es la del turno del alumno y se puede cambiar en la captura o en el detalle. Su nombre va en la firma «Recibe» del PDF.
+- **Solicitud en PDF:** ya no trae las columnas de fecha de aplicación ni de calificación.
+- **Comprobante de regularización:** es un PDF que se genera al guardar la programación. Lleva fecha, hora, aula y docente de cada materia, con espacio para la calificación y la firma del docente. El alumno lo presenta el día de la aplicación y lo entrega en Control Escolar.
+- **Resultado «No entregó (trabajos o evidencias)»:** se agregó a los resultados. En el expediente, «No se presentó» y «No entregó» quedan como «No acreditada».
+- **Pestaña «⚠️ Seguimiento»:** junta los casos con resultado «No se presentó» o «No entregó» y las materias programadas cuya fecha ya pasó sin resultado. En cada caso se ve si pagó y con qué recibo. El estado del seguimiento se guarda en `materias[].segEstado`: Sin contactar, Contactado, Se comprometió a regularizar, Nueva solicitud o Cerrado. Las notas van en `seg[]` con `mat` = id de la materia. Se puede exportar en Excel.
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
