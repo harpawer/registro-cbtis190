@@ -258,6 +258,26 @@ Caja «🔔 Recordatorios» en Mi seguimiento (`js/mi-seguimiento.js`), para ano
 - El folio (`folioGrupo`) junta semestre, grupo, especialidad abreviada (`abrevEsp`) y turno (`TM`/`TV`). La fecha (`fechaElab`) es la fecha local de `creado`; si el justificante todavía no se guarda, se usa la de hoy.
 - Desde el Registro, los de actividad se descargan como `ACTIVIDAD_<folio>_<fecha>.docx` y los psicopedagógicos como `ALUMNO_<folio>_<fecha>.docx`. Los que se hacen por grupo en Responsivas se llaman `JUSTIFICANTES_<actividad>_<fecha>.docx`.
 
+### Versión 151: Solicitudes de regularización (extraordinario, intersemestral y recursamiento)
+
+- Módulo nuevo `js/solicitudes-regularizacion.js` (`SJSolReg`, vista `solreg`, menú Control Escolar). Lo usan jefatura, Control Escolar y Orientación.
+- Colección `solicitudes_reg` (regla db interact/interact): `{folio, tipo: extraordinario|intersemestral|recursamiento, periodo, fecha, origen: app|papel, folioPapel, control, nombre, grupo{semestre,letra,especialidad,turno}, materias[{id, matId, asignatura, semestre, fecha, hora, aula, docente, resultado: acreditada|no_acreditada|no_presento, calif}], solicitante{nombre,parentesco,tel}, req{pago,recibo,ident,tutor}, estado, motivo, obs, seg[], hist[]}`. El folio sale como `SR-E|I|R-001-AAAA` y es consecutivo por año.
+- Etapas:
+  1. `recibida`: Servicios Escolares revisa los requisitos.
+  2. `revisada`: Control Escolar autoriza (`autorizada`) o no autoriza (`rechazada`, con motivo).
+  3. `programada`: fecha, hora, aula y docente de cada materia.
+  4. `concluida`: todas las materias tienen resultado. También existe `cancelada`.
+- Liga con el expediente mediante `SJControl.regularizar(control, materia, datos)`, que escribe en `expedientes.ce.adeudadas` y recalcula `ce.situacion`. Si la materia no existía, la agrega.
+  - Al autorizar: estado «En curso» y vía según el tipo.
+  - Con el resultado: «Acreditada» o «No acreditada», con calificación.
+  - Al cancelar una solicitud autorizada: regresa a «Pendiente».
+- Cotejo:
+  - alumno que no está en el padrón o que está de baja;
+  - materia que no está registrada como adeudada o que ya está acreditada;
+  - materia que también está en otra solicitud abierta.
+- Pestaña «Situación de los alumnos»: regulares, irregulares, repetidores, irregulares sin solicitud y alumnos que no acreditaron, con filtros por turno, semestre y especialidad, y exportación a Excel.
+- El PDF de la solicitud es un formato provisional y usa `window.SJPDFKit` de `pases-pdf.js`. Las solicitudes también aparecen en el Historial del expediente.
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
