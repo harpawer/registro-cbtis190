@@ -308,6 +308,18 @@ Caja «🔔 Recordatorios» en Mi seguimiento (`js/mi-seguimiento.js`), para ano
   - «No se presentó» o «No entregó».
 - **Pago.** La escuela no recibe pagos: se pagan en el banco a la SEP. El campo `req.recibo` guarda el número de operación o la referencia del voucher.
 
+### Regularización: Control Escolar, docentes y oferta del periodo (versiones 157 a 159)
+
+- Control Escolar lleva todo el proceso de las solicitudes de regularización. La firma «Recibe» es la persona de la ventanilla de Control Escolar de cada turno. La jefatura escribe los nombres en «⚙️ Ventanilla de Control Escolar» (`config/solreg.ventanilla`).
+- Los requisitos (voucher con número de operación e identificación) se marcan al crear la solicitud, así que sale impresa ya cotejada. Con los dos requisitos, la solicitud pasa directo a «Requisitos revisados».
+- La solicitud se imprime en un ejemplar para el expediente de Control Escolar. El comprobante se lo queda el alumno como evidencia. El docente captura la calificación en SISEEMS.
+- Extraordinario: se presenta con el docente con quien reprobó. La importación del detalle de SISEEMS guarda `docente` en `expedientes.ce.adeudadas[]`.
+- Intersemestral: la pestaña «👩‍🏫 Materias y docentes» lista los docentes asignados a cada materia (colección `grupos`). El alumno puede elegir cualquiera, de cualquier turno.
+- Pestaña «📅 Oferta del periodo». Colección `oferta_reg`: `{periodo, tipo ("" = cualquiera), asignatura, semestre, docente, turno, fecha, hora, aula, cupo, notas, creado, actualizado, por}`.
+  - Se carga con una plantilla de Excel que llena Servicios Docentes (TIPO, ASIGNATURA, SEMESTRE, DOCENTE, TURNO, FECHA, HORA, AULA, CUPO, NOTAS) o se captura a mano.
+  - Al reimportar, se actualiza por periodo, tipo, materia, docente, fecha y hora, sin duplicar. Las filas sin docente no se importan.
+  - En «Nueva solicitud» y en «Programar», cada materia ofrece los horarios de la oferta (`materias[].ofertaId`). En el extraordinario solo aparecen los del docente con quien reprobó. El cupo cuenta las solicitudes que no están canceladas ni rechazadas.
+
 ## API interna entre módulos (prototipo)
 
 `window.SJHoja` (en `matricula.js`) es la única puerta a la hoja de inscripciones:
